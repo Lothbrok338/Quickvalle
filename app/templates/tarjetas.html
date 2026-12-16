@@ -20,17 +20,25 @@
 {% else %}<div class="empty"><b>Sin transacciones ATC en este período</b>{% if u.rol=='ADMIN' %}Carga el reporte ATC (.csv) y el extracto BNB desde «Cargar archivos».{% else %}El administrador nacional carga el reporte ATC y el BNB.{% endif %}</div>{% endif %}
 </div></div>
 
-{% if u.rol == 'ADMIN' %}
 <div class="card" style="margin-top:16px"><div class="hd"><h2>Transacciones sin sede</h2><span class="muted small">{{ sin_sede|length }}</span></div>
 <div class="bd flush tbl-wrap">
 {% if sin_sede %}
-<div class="note info" style="margin:14px 18px">{{ icon('info') }}<div>Se asignan solas cuando el SIU de la sede que cobró ya está cargado (mismo monto y fecha). Mientras tanto puedes asignarlas a mano, o importar el Excel ATC clasificado por sede desde «Cargar archivos».</div></div>
-<table class="t"><thead><tr><th>Fecha y hora</th><th>Comprobante</th><th class="r">Importe</th><th class="r">Neto</th><th style="width:260px">Asignar a</th></tr></thead><tbody>
+<div class="note info" style="margin:14px 18px">{{ icon('info') }}<div>Se asignan solas cuando el SIU de la sede que cobró ya está cargado (mismo monto y fecha).{% if u.rol == 'ADMIN' %} Mientras tanto puedes asignarlas a mano, o importar el Excel ATC clasificado por sede desde «Cargar archivos».{% else %} Si una es de tu sede y aún no se asignó, márcala con «Es de mi sede».{% endif %}</div></div>
+<table class="t"><thead><tr><th>Fecha y hora</th><th>Comprobante</th><th class="r">Importe</th><th class="r">Neto</th><th style="width:260px">{{ 'Asignar a' if u.rol == 'ADMIN' else '' }}</th></tr></thead><tbody>
 {% for t in sin_sede %}<tr data-tid="{{ t.id }}"><td class="nowrap num">{{ fecha(t.fecha_hora) }}</td><td class="mono">{{ t.comprobante }}</td><td class="r num">{{ bs(t.importe_cent) }}</td><td class="r num">{{ bs(t.neto_cent) }}</td>
-<td><select class="field sede-sel" style="width:100%"><option value="">Elegir sede…</option>{% for s in sedes %}<option value="{{ s.id }}">{{ s.nombre }}</option>{% endfor %}</select></td></tr>{% endfor %}
+<td>{% if u.rol == 'ADMIN' %}<select class="field sede-sel" style="width:100%"><option value="">Elegir sede…</option>{% for s in sedes %}<option value="{{ s.id }}">{{ s.nombre }}</option>{% endfor %}</select>
+{% elif u.sede_id and not solo_lectura %}<button class="btn sm primary" data-mia="{{ u.sede_id }}">Es de mi sede</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<div class="empty"><b>Todas las transacciones tienen sede</b></div>{% endif %}
 </div></div>
+
+{% if u.rol != 'ADMIN' and propias %}
+<div class="card" style="margin-top:16px"><div class="hd"><h2>Asignadas a mi sede</h2><span class="muted small">{{ propias|length }}</span></div>
+<div class="bd flush tbl-wrap"><table class="t"><thead><tr><th>Fecha y hora</th><th>Comprobante</th><th class="r">Importe</th><th class="r">Neto</th><th>Origen</th><th></th></tr></thead><tbody>
+{% for t in propias %}<tr data-tid="{{ t.id }}"><td class="nowrap num">{{ fecha(t.fecha_hora) }}</td><td class="mono">{{ t.comprobante }}</td><td class="r num">{{ bs(t.importe_cent) }}</td><td class="r num">{{ bs(t.neto_cent) }}</td>
+<td><span class="chip plain">{{ 'Manual' if t.clasif == 'MANUAL' else 'Automática' }}</span></td>
+<td class="r">{% if not solo_lectura %}<button class="btn sm" data-mia="" title="No es de mi sede: la devuelve a «sin sede»">Quitar</button>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script>QV.initTarjetas();</script>{% endblock %}
+{% block scripts %}<script>QV.initTarjetas();QV.initTarjetasSede();</script>{% endblock %}

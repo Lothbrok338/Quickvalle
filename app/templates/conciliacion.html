@@ -20,7 +20,7 @@
 <td>{{ chip(f.estado) }}{% if f.asiento_id %} <span class="chip plain" title="Enviada a SAP">{{ icon('file','sm') }}</span>{% endif %}</td>
 <td>{% if mv %}<span class="mono">{{ mv.nro_oper }}</span><div class="tiny muted num">{{ hora(mv.fecha_hora) }} · {{ delta(f.dif_signed) }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
 <td>{{ conf(f.confianza) }}</td>
-<td class="r">{% if f.estado in ('MANUAL','EXCLUIDO') and not f.asiento_id and not solo_lectura %}<button class="btn sm deshacer" data-fid="{{ f.id }}" title="Deshacer esta decisión y volver al cruce">Deshacer</button>{% endif %}</td></tr>
+<td class="r">{% if f.estado in ('MANUAL','EXCLUIDO') and not f.asiento_id and not solo_lectura %}<button class="btn sm deshacer" data-fid="{{ f.id }}" title="Deshacer esta decisión y volver al cruce">Deshacer</button>{% endif %}{% if f.estado in ('SEGURO','PROBABLE','MANUAL') and f.mov_id and not f.asiento_id and not solo_lectura %} <button class="btn sm liberar" data-fid="{{ f.id }}" title="Este movimiento no es de esta factura: lo suelta para que otra sede pueda usarlo">Liberar</button>{% endif %}</td></tr>
 {% endfor %}</tbody></table>
 <div class="pager"><span class="muted small">{{ total }} facturas · página {{ pag }} de {{ paginas }}</span>
   <span>{% if pag>1 %}<a class="btn sm" href="/conciliacion?f={{ filtro }}&q={{ q|urlencode }}&pag={{ pag-1 }}">Anterior</a>{% endif %}
@@ -28,4 +28,4 @@
 {% else %}<div class="empty"><b>Sin resultados</b>Prueba con otro filtro o carga el reporte SIU.</div>{% endif %}
 </div></div>
 {% endblock %}
-{% block scripts %}<script>QV.initDeshacer();</script>{% endblock %}
+{% block scripts %}<script>QV.initDeshacer();QV.initLiberar();</script>{% endblock %}

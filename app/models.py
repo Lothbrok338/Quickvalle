@@ -134,6 +134,7 @@ class Factura(Base):
     nota: Mapped[str] = mapped_column(String(300), default="")
     decidido_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
     decidido_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    mov_rechazados: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)   # movimientos que una persona dijo «no es de esta factura»
     asiento_id: Mapped[int | None] = mapped_column(ForeignKey("asientos.id"), nullable=True)
     archivo_id: Mapped[int | None] = mapped_column(ForeignKey("archivos.id"), nullable=True)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)

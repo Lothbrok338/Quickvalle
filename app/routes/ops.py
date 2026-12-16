@@ -212,6 +212,12 @@ def api_reasignar(fid: int, datos: dict = Body(...), db: Session = Depends(get_d
     return _accion(db, lambda: reconcile.reasignar(db, f, int(datos.get("mov_id", 0)), u, str(datos.get("nota", ""))))
 
 
+@router.post("/api/facturas/{fid}/liberar")
+def api_liberar(fid: int, datos: dict = Body(default={}), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
+    f = factura_permitida(db, u, fid)
+    return _accion(db, lambda: reconcile.liberar(db, f, u, str(datos.get("nota", ""))))
+
+
 @router.post("/api/facturas/{fid}/excluir")
 def api_excluir(fid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
     f = factura_permitida(db, u, fid)
@@ -310,23 +316,41 @@ def tarjetas_page(request: Request, db: Session = Depends(get_db), u: m.Usuario 
     sede_ids = ctx["sede_ids"]
     if u.rol != "ADMIN" or sede_ids:
         liqs = [x for x in liqs if any(s in x["por_sede_id"] for s in sede_ids)]
-    sin_sede = []
-    if u.rol == "ADMIN":
-        sin_sede = list(db.scalars(select(m.AtcTrx).where(m.AtcTrx.sede_id.is_(None), m.AtcTrx.fecha_hora >= ini,
-                                                          m.AtcTrx.fecha_hora < fin).order_by(m.AtcTrx.fecha_hora)))
-    ctx.update(liqs=liqs, sin_sede=sin_sede, vista_nacional=(u.rol == "ADMIN" and not sede_ids),
+    sin_sede = list(db.scalars(select(m.AtcTrx).where(m.AtcTrx.sede_id.is_(None), m.AtcTrx.fecha_hora >= ini,
+                                                      m.AtcTrx.fecha_hora < fin).order_by(m.AtcTrx.fecha_hora)))
+    propias = []
+    if u.rol != "ADMIN" and u.sede_id:
+        propias = list(db.scalars(select(m.AtcTrx).where(
+            m.AtcTrx.sede_id == u.sede_id, m.AtcTrx.asiento_id.is_(None), m.AtcTrx.fecha_hora >= ini,
+            m.AtcTrx.fecha_hora < fin).order_by(m.AtcTrx.fecha_hora)))
+    ctx.update(propias=propias, liqs=liqs, sin_sede=sin_sede, vista_nacional=(u.rol == "ADMIN" and not sede_ids),
                mis_ids=sede_ids, sedes_map={s.id: s for s in ctx["sedes"]})
     return templates.TemplateResponse(request, "tarjetas.html", ctx)
 
 
 @router.post("/api/atc/{tid}/sede")
-def api_atc_sede(tid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(solo_admin)):
+def api_atc_sede(tid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
     t = db.get(m.AtcTrx, tid)
     if t is None:
         raise HTTPException(404, "Transacción no encontrada")
     sid = int(datos["sede_id"]) if datos.get("sede_id") else None
     if sid and db.get(m.Sede, sid) is None:
         raise HTTPException(422, "Sede inexistente")
+    if u.rol != "ADMIN":
+        # El encargado solo reclama lo que no tiene sede para la suya, o suelta lo que es de la suya.
+        if t.asiento_id:
+            raise HTTPException(422, "Esa transacción ya fue enviada a SAP")
+        if t.sede_id and t.sede_id != u.sede_id:
+            otra = db.get(m.Sede, t.sede_id)
+            cont = reconcile.contactos_sede(db, t.sede_id)
+            raise HTTPException(422, f"Esa transacción ya está asignada a {otra.nombre}. Coordina la corrección con esa sede"
+                                + (f": {', '.join(cont)}." if cont else "."))
+        if sid not in (None, u.sede_id):
+            raise HTTPException(403, "Solo puedes asignar transacciones a tu propia sede")
+        if sid is None and t.sede_id != u.sede_id:
+            raise HTTPException(422, "Esa transacción no está asignada a tu sede")
+    elif t.asiento_id:
+        raise HTTPException(422, "Esa transacción ya fue enviada a SAP")
     atc.asignar_sede(db, t, sid, u, str(datos.get("nota", "")))
     db.commit()
     return {"ok": True}

@@ -106,7 +106,8 @@ def confianza(delta: float, candidatos: int, ambiguo: bool, otra_ciudad: bool) -
     return int(max(5, min(100, round(p))))
 
 
-def emparejar(invs: list[Inv], movs: list[Mov], u: Umbrales = Umbrales()) -> dict[int, Resultado]:
+def emparejar(invs: list[Inv], movs: list[Mov], u: Umbrales = Umbrales(),
+              prohibidos: frozenset[tuple[int, int]] | set[tuple[int, int]] = frozenset()) -> dict[int, Resultado]:
     """Asignación 1 a 1 (algoritmo húngaro) dentro de cada grupo de monto."""
     por_monto_movs: dict[int, list[Mov]] = {}
     for m in movs:
@@ -122,12 +123,12 @@ def emparejar(invs: list[Inv], movs: list[Mov], u: Umbrales = Umbrales()) -> dic
             for i in grupo:
                 out[i.id] = Resultado(i.id, SIN_MATCH, motivo="Sin movimiento bancario con ese monto")
             continue
-        out.update(_grupo(grupo, cand, u))
+        out.update(_grupo(grupo, cand, u, prohibidos))
     return out
 
 
-def _grupo(grupo: list[Inv], cand: list[Mov], u: Umbrales) -> dict[int, Resultado]:
-    deltas = np.array([[abs((i.ts - m.ts).total_seconds()) for m in cand] for i in grupo], dtype=float)
+def _grupo(grupo: list[Inv], cand: list[Mov], u: Umbrales, prohibidos=frozenset()) -> dict[int, Resultado]:
+    deltas = np.array([[1e12 if (i.id, m.id) in prohibidos else abs((i.ts - m.ts).total_seconds()) for m in cand] for i in grupo], dtype=float)
     otra = np.array([[bool(m.ciudad) and bool(i.ciudades) and m.ciudad not in i.ciudades for m in cand] for i in grupo])
     efectivo = deltas + otra * u.penal_otra_ciudad_seg
     costos = np.where(deltas <= u.revisar_seg, efectivo, COSTO_PROHIBIDO + efectivo)

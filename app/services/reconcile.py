@@ -52,7 +52,8 @@ def ejecutar(db: Session, usuario: m.Usuario | None = None) -> dict[str, Any]:
         ciudades[sid] = frozenset(common.norm(c) for c in common.cfg_sede(s)["ciudades"])
 
     invs = [E.Inv(f.id, f.fecha_hora, f.monto_cent, ciudades.get(f.sede_id, frozenset())) for f in abiertas]
-    res = E.emparejar(invs, [E.Mov(mv.id, mv.fecha_hora, mv.monto_cent, mv.ciudad) for mv in movs], u)
+    prohibidos = frozenset((f.id, int(mid)) for f in abiertas for mid in (f.mov_rechazados or []))
+    res = E.emparejar(invs, [E.Mov(mv.id, mv.fecha_hora, mv.monto_cent, mv.ciudad) for mv in movs], u, prohibidos)
 
     margen = dt.timedelta(seconds=u.revisar_seg)
     for f in abiertas:
@@ -108,11 +109,11 @@ def candidatos(db: Session, f: m.Factura, ventana_h: int = 36, viewer: m.Usuario
             "id": mv.id, "fecha_hora": mv.fecha_hora, "nro_oper": mv.nro_oper, "glosa": mv.glosa.strip(),
             "ciudad": mv.ciudad, "dif_seg": abs(d), "dif_signed": d, "es_qr": mv.es_qr,
             "monto_cent": mv.monto_cent, "extra": mv.extra or {},
-            # Un encargado de sede no ve datos de facturas de OTRA sede: solo que el movimiento ya está tomado.
-            "usado_por": (None if not usado or usado.id == f.id else
-                          (f"{sedes[usado.sede_id].codigo} · F-{usado.nro_factura}" if (viewer is None or viewer.rol == "ADMIN"
-                                                                                       or usado.sede_id == viewer.sede_id)
-                           else "otra sede")),
+            # Si lo tiene otra sede se le dice cuál y con quién coordinar la corrección (sin pasar por el nacional).
+            "usado_por": (None if not usado or usado.id == f.id else f"{sedes[usado.sede_id].nombre} · F-{usado.nro_factura}"),
+            "usado_sede": (None if not usado or usado.id == f.id else sedes[usado.sede_id].nombre),
+            "usado_propia": bool(usado and usado.id != f.id and viewer is not None and viewer.rol != "ADMIN" and usado.sede_id == viewer.sede_id),
+            "usado_contacto": (contactos_sede(db, usado.sede_id) if usado and usado.id != f.id else []),
             "usado_id": usado.id if usado and usado.id != f.id else None,
             "usado_sap": bool(usado and usado.asiento_id),
             "libre": usado is None or usado.id == f.id,
@@ -120,6 +121,21 @@ def candidatos(db: Session, f: m.Factura, ventana_h: int = 36, viewer: m.Usuario
         })
     out.sort(key=lambda c: (not c["libre"], c["dif_seg"]))
     return out
+
+
+def contactos_sede(db: Session, sede_id: int) -> list[str]:
+    """Encargados de ingresos activos de una sede (nombre y correo) para que se coordinen entre sí."""
+    us = db.scalars(select(m.Usuario).where(m.Usuario.sede_id == sede_id, m.Usuario.rol == "CONTADOR")
+                    .order_by(m.Usuario.nombre))
+    return [f"{x.nombre} ({x.email})" for x in us if getattr(x, "activo", True)]
+
+
+def _aviso_otra_sede(db: Session, otra: m.Factura) -> str:
+    sede = db.get(m.Sede, otra.sede_id)
+    cont = contactos_sede(db, otra.sede_id)
+    return (f"Ese movimiento ya está asignado a {sede.nombre} (F-{otra.nro_factura}). Coordina la corrección con esa sede"
+            + (f": {', '.join(cont)}." if cont else ".")
+            + " Si no es suyo, ellos lo liberan desde Conciliación y queda disponible para ti.")
 
 
 def confirmar(db: Session, f: m.Factura, mov_id: int, usuario: m.Usuario, nota: str = "") -> None:
@@ -134,10 +150,11 @@ def confirmar(db: Session, f: m.Factura, mov_id: int, usuario: m.Usuario, nota: 
         raise DecisionInvalida("El monto del movimiento no coincide con la factura")
     otra = db.scalar(select(m.Factura).where(m.Factura.mov_id == mov_id, m.Factura.id != f.id))
     if otra:
-        if usuario.rol == "ADMIN" or otra.sede_id == usuario.sede_id:
-            raise DecisionInvalida(f"Ese movimiento ya está asignado a F-{otra.nro_factura}")
-        raise DecisionInvalida("Ese movimiento ya está asignado a otra sede. Pasa la factura a seguimiento con el motivo "
-                               "«Movimiento usado por otra sede» y el administrador nacional lo revisa.")
+        if otra.sede_id == f.sede_id or usuario.rol == "ADMIN" and otra.sede_id == f.sede_id:
+            raise DecisionInvalida(f"Ese movimiento ya está asignado a F-{otra.nro_factura}. Libéralo desde esa factura si no le corresponde.")
+        raise DecisionInvalida(_aviso_otra_sede(db, otra))
+    if f.mov_rechazados and mov_id in f.mov_rechazados:
+        f.mov_rechazados = [x for x in f.mov_rechazados if x != mov_id]      # elegirlo a mano lo vuelve a permitir
     d = (mv.fecha_hora - f.fecha_hora).total_seconds()
     f.mov_id, f.mov_propuesto_id, f.estado, f.origen = mv.id, None, m.MANUAL, "MANUAL"
     f.dif_seg, f.dif_signed, f.nota = abs(d), d, nota[:300]
@@ -177,6 +194,29 @@ def reabrir(db: Session, f: m.Factura, usuario: m.Usuario, _desde_seguimiento: b
     f.estado, f.origen, f.nota, f.motivo = m.PENDIENTE_BANCO, "AUTO", "", ""
     f.dif_seg = f.dif_signed = f.confianza = None
     common.evento(db, usuario, "REABRIR", "factura", f.id, f.sede_id)
+    db.flush()
+    ejecutar(db)
+
+
+def _rechazar(f: m.Factura, mov_id: int) -> None:
+    f.mov_rechazados = sorted(set(f.mov_rechazados or []) | {int(mov_id)})
+
+
+def liberar(db: Session, f: m.Factura, usuario: m.Usuario, nota: str = "") -> None:
+    """La sede que tiene un movimiento que no le corresponde lo suelta: queda libre para la otra sede.
+
+    La factura no vuelve a proponerse ese movimiento (queda en su lista de rechazados) y se reevalúa.
+    """
+    if f.asiento_id:
+        raise DecisionInvalida("La factura ya fue enviada a SAP; no se puede liberar")
+    if not f.mov_id:
+        raise DecisionInvalida("Esta factura no tiene un movimiento asignado")
+    mv = db.get(m.Movimiento, f.mov_id)
+    _rechazar(f, f.mov_id)
+    f.mov_id = f.mov_propuesto_id = None
+    f.estado, f.origen, f.nota, f.motivo = m.PENDIENTE_BANCO, "AUTO", "", ""
+    f.dif_seg = f.dif_signed = f.confianza = None
+    common.evento(db, usuario, "LIBERAR", "factura", f.id, f.sede_id, nro_oper=mv.nro_oper if mv else None, nota=nota)
     db.flush()
     ejecutar(db)
 

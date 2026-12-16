@@ -197,6 +197,18 @@ const QV = (() => {
     }));
   }
 
+  function initTarjetasSede() {
+    $$('[data-mia]').forEach(b => b.addEventListener('click', async () => {
+      const tr = b.closest('tr');
+      b.disabled = true;
+      try {
+        await api('/api/atc/' + tr.dataset.tid + '/sede', { sede_id: b.dataset.mia ? +b.dataset.mia : null });
+        toast(b.dataset.mia ? 'Transacción asignada a tu sede' : 'Transacción liberada', 'ok');
+        setTimeout(() => location.reload(), 500);
+      } catch (e) { toast(e.message, 'bad'); b.disabled = false; }
+    }));
+  }
+
   /* ---- asientos ---- */
   function initAsientos(per) {
     $$('.gen').forEach(b => b.addEventListener('click', async () => {
@@ -215,6 +227,15 @@ const QV = (() => {
       if (!confirm('¿Deshacer esta decisión? La factura vuelve al cruce y el sistema la evalúa de nuevo.')) return;
       b.disabled = true;
       try { await api('/api/facturas/' + b.dataset.fid + '/reabrir'); toast('Decisión deshecha', 'ok'); setTimeout(() => location.reload(), 600); }
+      catch (e) { toast(e.message, 'bad'); b.disabled = false; }
+    }));
+  }
+
+  function initLiberar() {
+    $$('.liberar').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('¿Liberar el movimiento del banco de esta factura? Queda libre para que otra sede lo use y esta factura vuelve al cruce sin ese movimiento.')) return;
+      b.disabled = true;
+      try { await api('/api/facturas/' + b.dataset.fid + '/liberar', {}); toast('Movimiento liberado', 'ok'); setTimeout(() => location.reload(), 600); }
       catch (e) { toast(e.message, 'bad'); b.disabled = false; }
     }));
   }
@@ -287,5 +308,5 @@ const QV = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', shell);
-  return { toast, api, initUpload, initRevisar, initTarjetas, initAsientos, initDeshacer, initSeguimiento, initArchivos };
+  return { toast, api, initUpload, initRevisar, initTarjetas, initTarjetasSede, initAsientos, initDeshacer, initLiberar, initSeguimiento, initArchivos };
 })();
