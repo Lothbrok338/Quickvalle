@@ -34,6 +34,35 @@ SEDES_BASE = [
 ]
 
 
+def crear_usuarios_iniciales(db, especificacion: str) -> int:
+    """Crea usuarios a partir de un JSON [{email, nombre, rol, sede (código), clave}].
+
+    Solo crea los que no existen y los obliga a cambiar la clave en su primer ingreso. Pensado para
+    la puesta en marcha: se define la variable USUARIOS_INICIALES, se despliega y se borra.
+    """
+    import json
+    try:
+        filas = json.loads(especificacion)
+    except ValueError:
+        log.warning("USUARIOS_INICIALES no es un JSON válido; se ignora")
+        return 0
+    creados = 0
+    for f in filas:
+        email = str(f.get("email", "")).strip().lower()
+        if not email or db.scalar(select(m.Usuario).where(m.Usuario.email == email)):
+            continue
+        rol = str(f.get("rol", "CONTADOR")).upper()
+        sede = db.scalar(select(m.Sede).where(m.Sede.codigo == str(f.get("sede", "")).upper())) if f.get("sede") else None
+        if rol not in ("ADMIN", "CONTADOR", "LECTOR") or len(str(f.get("clave", ""))) < 8 or (rol != "ADMIN" and sede is None):
+            log.warning("Usuario inicial omitido por datos incompletos: %s", email)
+            continue
+        db.add(m.Usuario(email=email, nombre=str(f.get("nombre", email)), pass_hash=hash_password(str(f["clave"])), rol=rol,
+                         sede_id=None if rol == "ADMIN" else sede.id, debe_cambiar_clave=True))
+        creados += 1
+    db.flush()
+    return creados
+
+
 def _migrar() -> None:
     """Aplica las migraciones de Alembic (producción/desarrollo). Los tests crean las tablas directo."""
     if settings.entorno == "test":
@@ -72,6 +101,9 @@ def inicializar() -> None:
                                  pass_hash=hash_password(pw), rol="ADMIN",
                                  debe_cambiar_clave=settings.entorno == "prod"))
         db.flush()
+        if os.environ.get("USUARIOS_INICIALES"):
+            n = crear_usuarios_iniciales(db, os.environ["USUARIOS_INICIALES"])
+            log.info("Usuarios iniciales creados: %s", n)
         if asientos.plantilla_activa(db) is None:
             f = Path(os.environ.get("PLANTILLA_INICIAL", "plantillas/Plantilla_SAP_maestra.xlsx"))
             if f.is_file():

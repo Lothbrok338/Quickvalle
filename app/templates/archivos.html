@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Archivos cargados{% endblock %}
+{% block h1 %}Archivos cargados{% endblock %}
+{% block page %}
+<div class="page-head"><div><h2 style="font-size:20px">Lo que está cargado en el sistema</h2>
+  <p>Puedes subir siempre el archivo completo del mes: lo nuevo se suma y lo repetido se ignora. Aquí corriges lo que haga falta: <b>reemplazar</b> un archivo por su versión actualizada o <b>eliminarlo</b>.</p></div><div class="grow"></div>
+  <a class="btn primary" href="/cargar">{{ icon('upload','sm') }}Cargar archivos</a></div>
+
+<div class="note info" style="margin-bottom:16px">{{ icon('info') }}<div>Cada archivo vale para su rango de fechas. Al <b>eliminar</b> se quita lo que cubre ese rango y las facturas que estaban conciliadas con eso vuelven a pendiente. Al <b>reemplazar</b> se quita lo anterior y se carga el nuevo en un solo paso: si algo falla, no cambia nada. <b>Lo que ya fue enviado a SAP nunca se toca.</b></div></div>
+
+<div class="card"><div class="bd flush tbl-wrap">
+{% if filas %}
+<table class="t"><thead><tr><th>Archivo</th><th>Tipo</th><th>Sede</th><th>Cubre</th><th class="r">Filas</th><th>Cargado por</th><th>Cuándo</th><th class="r">Acciones</th></tr></thead><tbody>
+{% for x in filas %}{% set a = x.a %}
+<tr class="{{ 'sup' if x.superado_por }}" data-aid="{{ a.id }}">
+<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ a.nombre }}"><b>{{ a.nombre }}</b></td>
+<td><span class="chip info plain">{{ x.nombre_tipo }}</span></td><td>{{ a.sede.codigo if a.sede else 'Nacional' }}</td>
+<td class="muted nowrap num small">{{ corta(a.desde) }} → {{ corta(a.hasta) }}</td><td class="r num">{{ a.filas }}</td>
+<td class="small">{{ a.usuario.nombre if a.usuario else '—' }}</td><td class="muted nowrap small">{{ fecha(a.creado) }}</td>
+<td class="r nowrap">
+  {% if x.superado_por %}<span class="muted small" title="Una carga posterior cubre todo este rango">Incluido en «{{ x.superado_por.nombre|truncate(22) }}»</span>
+  {% elif x.puede %}<button class="btn sm" data-accion="reemplazar">{{ icon('refresh','sm') }}Reemplazar</button>
+    <button class="btn sm danger" data-accion="eliminar">{{ icon('x','sm') }}Eliminar</button>
+    <input type="file" class="sr" accept=".xls,.xlsx,.xlsm,.csv" data-reemplazo>
+  {% else %}<span class="muted small">Solo el administrador nacional</span>{% endif %}</td></tr>
+{% endfor %}</tbody></table>
+{% else %}<div class="empty"><b>Aún no hay archivos cargados</b>Sube el reporte SIU y el extracto del banco desde «Cargar archivos».</div>{% endif %}
+</div></div>
+<div id="resultado-reemplazo" style="margin-top:16px"></div>
+{% endblock %}
+{% block scripts %}<script>QV.initArchivos();</script>{% endblock %}

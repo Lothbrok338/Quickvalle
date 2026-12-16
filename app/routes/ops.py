@@ -14,7 +14,7 @@ from .. import models as m
 from ..db import get_db
 from ..deps import ambito, contexto, escritor, factura_permitida
 from ..security import solo_admin, usuario_actual
-from ..services import asientos, atc, common, ingest, panel, reconcile, seguimiento
+from ..services import archivos, asientos, atc, common, ingest, panel, reconcile, seguimiento
 from ..ui import bs, templates
 
 router = APIRouter()
@@ -452,3 +452,56 @@ def api_seg_nota(sid: int, datos: dict = Body(...), db: Session = Depends(get_db
 def api_seg_resolver(sid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
     s = _seg_permitido(db, u, sid)
     return _seg_accion(db, lambda: seguimiento.resolver(db, s, u, str(datos.get("resolucion", "")), str(datos.get("nota", ""))))
+
+
+# --------------------------------------------------------------------------- archivos cargados
+
+def _archivo_permitido(db: Session, u: m.Usuario, aid: int) -> m.Archivo:
+    a = db.get(m.Archivo, aid)
+    if a is None or (u.rol != "ADMIN" and a.sede_id not in (None, u.sede_id)):
+        raise HTTPException(404, "Archivo no encontrado")
+    return a
+
+
+@router.get("/archivos", response_class=HTMLResponse)
+def archivos_page(request: Request, db: Session = Depends(get_db), u: m.Usuario = Depends(usuario_actual)):
+    ctx = contexto(request, db, u, "archivos")
+    ctx.update(filas=archivos.listar(db, u, ctx["sede_ids"]))
+    return templates.TemplateResponse(request, "archivos.html", ctx)
+
+
+@router.get("/api/archivos/{aid}/impacto")
+def api_archivo_impacto(aid: int, db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
+    a = _archivo_permitido(db, u, aid)
+    if not archivos.puede_gestionar(u, a):
+        raise HTTPException(403, "No tienes permiso para gestionar este archivo")
+    try:
+        return {"ok": True, "impacto": _json_seguro(archivos.impacto(db, a))}
+    except archivos.ArchivoInvalido as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=422)
+
+
+@router.post("/api/archivos/{aid}/eliminar")
+def api_archivo_eliminar(aid: int, db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
+    a = _archivo_permitido(db, u, aid)
+    try:
+        res = archivos.eliminar(db, u, a)
+        db.commit()
+        return {"ok": True, **res}
+    except archivos.ArchivoInvalido as e:
+        db.rollback()
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=422)
+
+
+@router.post("/api/archivos/{aid}/reemplazar")
+async def api_archivo_reemplazar(aid: int, archivo: UploadFile = File(...), db: Session = Depends(get_db),
+                                 u: m.Usuario = Depends(escritor)):
+    a = _archivo_permitido(db, u, aid)
+    data = await archivo.read()
+    try:
+        r = archivos.reemplazar(db, u, a, archivo.filename or "archivo", data)
+        html = templates.get_template("_resultado.html").render(r=r, ok=True)
+        return {"ok": True, "html": html}
+    except archivos.ArchivoInvalido as e:
+        db.rollback()
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=422)

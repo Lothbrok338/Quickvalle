@@ -80,8 +80,11 @@ class Archivo(Base):
     hasta: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     resumen: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    estado: Mapped[str] = mapped_column(String(12), default="ACTIVO", server_default="ACTIVO")   # ACTIVO | ELIMINADO | REEMPLAZADO
+    eliminado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    eliminado_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     sede: Mapped[Sede | None] = relationship()
-    usuario: Mapped[Usuario | None] = relationship()
+    usuario: Mapped[Usuario | None] = relationship(foreign_keys=[usuario_id])
 
 
 class Movimiento(Base):

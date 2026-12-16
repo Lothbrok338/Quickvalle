@@ -17,6 +17,7 @@
     <nav class="nav" aria-label="Principal">
       <a href="/panel" class="{{ 'on' if nav=='panel' }}">{{ icon('panel') }}Panel</a>
       <a href="/cargar" class="{{ 'on' if nav=='cargar' }}">{{ icon('upload') }}Cargar archivos</a>
+      <a href="/archivos" class="{{ 'on' if nav=='archivos' }}">{{ icon('file') }}Archivos cargados</a>
       <a href="/revisar" class="{{ 'on' if nav=='revisar' }}">{{ icon('review') }}Revisar{% if badge_revisar %}<span class="badge warn">{{ badge_revisar }}</span>{% endif %}</a>
       <a href="/conciliacion" class="{{ 'on' if nav=='conciliacion' }}">{{ icon('list') }}Conciliación</a>
       <a href="/seguimiento" class="{{ 'on' if nav=='seguimiento' }}">{{ icon('history') }}Seguimiento{% if seg.abiertos %}<span class="badge {{ 'bad' if seg.vencidos else 'soft' }}">{{ seg.abiertos }}</span>{% endif %}</a>

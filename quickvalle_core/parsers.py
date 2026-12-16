@@ -89,7 +89,13 @@ def detectar(data: bytes, nombre: str) -> str:
         if _csv_filas(data) is not None:
             return ATC_CSV
         raise ArchivoNoReconocido("El CSV no tiene la estructura del reporte ATC (Sucursal, Fecha, Hora, Importe, Comisión, Neto)")
-    for _, filas in leer_hojas(data, nombre):
+    try:
+        hojas = leer_hojas(data, nombre)
+    except ArchivoNoReconocido:
+        raise
+    except Exception as e:  # noqa: BLE001  (zip corrupto, formato inválido, etc.)
+        raise ArchivoNoReconocido("El archivo está dañado o no es un Excel válido") from e
+    for _, filas in hojas:
         if detectar_fila_encabezado(filas, REQUERIDOS_CBB) is not None:
             f = detectar_fila_encabezado(filas, REQUERIDOS_CBB)
             if all(c in mapear_columnas(filas[f], COLUMNAS_CBB) for c in OBLIGATORIAS_CBB):

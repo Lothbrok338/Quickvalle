@@ -240,6 +240,8 @@ table.t.fit { table-layout: fixed; }
 .seg-form { display: flex; gap: 8px; flex-wrap: wrap; flex-basis: 100%; margin-top: 6px; }
 .badge.bad { background: var(--bad); }
 
+tr.sup td { opacity: .55; }
+
 /* ---------- avisos de éxito al cargar ---------- */
 .exito { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 18px 20px; border-radius: var(--r-lg); background: var(--ok-soft);
   border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); color: var(--ok-ink); }

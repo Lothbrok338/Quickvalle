@@ -236,6 +236,53 @@ const QV = (() => {
     });
   }
 
+  function initArchivos() {
+    $$('tr[data-aid]').forEach(tr => {
+      const aid = tr.dataset.aid, nombre = tr.querySelector('b')?.textContent || 'archivo';
+      const input = $('[data-reemplazo]', tr);
+      const textoImpacto = i => {
+        let t = i.elimina ? 'Se quitarán ' + i.elimina + ' ' + i.etiqueta + '.' : '';
+        if (i.reinician) t += (t ? '\n' : '') + i.reinician + (i.tipo === 'BCP' || i.tipo === 'BNB' ? ' facturas conciliadas con esos movimientos volverán a pendiente.' : ' ' + i.etiqueta + ' se reiniciarán.');
+        if (i.manuales) t += '\nSe perderán ' + i.manuales + ' decisiones hechas a mano (confirmaciones o seguimientos).';
+        if (i.seguimientos) t += '\nSe borrarán ' + i.seguimientos + ' seguimientos.';
+        return t || 'No hay datos que quitar.';
+      };
+      async function previo() {
+        const j = await api('/api/archivos/' + aid + '/impacto', undefined, 'GET');
+        if (j.impacto.bloqueado) throw new Error(j.impacto.motivo + '. No se puede cambiar este archivo.');
+        return j.impacto;
+      }
+      $('[data-accion="eliminar"]', tr)?.addEventListener('click', async e => {
+        const b = e.currentTarget; b.disabled = true;
+        try {
+          const i = await previo();
+          if (!confirm('¿Eliminar «' + nombre + '»?\n\n' + textoImpacto(i) + '\n\nEsta acción queda registrada.')) { b.disabled = false; return; }
+          await api('/api/archivos/' + aid + '/eliminar', {});
+          toast('Archivo eliminado', 'ok'); setTimeout(() => location.reload(), 700);
+        } catch (err) { toast(err.message, 'bad'); b.disabled = false; }
+      });
+      $('[data-accion="reemplazar"]', tr)?.addEventListener('click', async e => {
+        const b = e.currentTarget; b.disabled = true;
+        try { await previo(); input.click(); } catch (err) { toast(err.message, 'bad'); }
+        b.disabled = false;
+      });
+      input?.addEventListener('change', async () => {
+        const f = input.files[0]; if (!f) return;
+        try {
+          const i = await previo();
+          if (!confirm('Reemplazar «' + nombre + '» por «' + f.name + '»\n\nPrimero se quitará lo anterior:\n' + textoImpacto(i) + '\n\nLuego se carga el archivo nuevo. Si el nuevo falla, no cambia nada.')) { input.value = ''; return; }
+          const fd = new FormData(); fd.append('archivo', f, f.name);
+          const r = await fetch('/api/archivos/' + aid + '/reemplazar', { method: 'POST', headers: { 'X-CSRF-Token': csrf() }, body: fd, credentials: 'same-origin' });
+          const j = await r.json();
+          if (!r.ok || j.ok === false) throw new Error(j.error || 'Error ' + r.status);
+          $('#resultado-reemplazo').innerHTML = '<div class="card"><div class="hd"><h2>Archivo reemplazado</h2></div>' + j.html + '</div>';
+          toast('Archivo reemplazado correctamente', 'ok'); setTimeout(() => location.reload(), 2500);
+        } catch (err) { toast(err.message, 'bad'); }
+        input.value = '';
+      });
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', shell);
-  return { toast, api, initUpload, initRevisar, initTarjetas, initAsientos, initDeshacer, initSeguimiento };
+  return { toast, api, initUpload, initRevisar, initTarjetas, initAsientos, initDeshacer, initSeguimiento, initArchivos };
 })();

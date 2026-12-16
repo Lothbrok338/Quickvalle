@@ -81,7 +81,7 @@ def cobertura(db: Session) -> dict[str, Any]:
 
 
 def actividad(db: Session, sede_ids: list[int], limite: int = 8) -> list[m.Archivo]:
-    q = select(m.Archivo).order_by(m.Archivo.id.desc()).limit(limite)
+    q = select(m.Archivo).where(m.Archivo.estado == "ACTIVO").order_by(m.Archivo.id.desc()).limit(limite)
     if sede_ids:
         q = q.where((m.Archivo.sede_id.in_(sede_ids)) | (m.Archivo.sede_id.is_(None)))
     return list(db.scalars(q))

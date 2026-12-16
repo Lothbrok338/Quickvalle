@@ -53,6 +53,7 @@ def procesar(db: Session, usuario: m.Usuario, nombre: str, data: bytes) -> dict[
     db.add(arch)
     common.evento(db, usuario, "CARGA", "archivo", None, r.get("sede_id"), tipo=tipo, nombre=nombre)
     db.commit()
+    r["archivo_id"] = arch.id
     return r
 
 
