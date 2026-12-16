@@ -152,7 +152,7 @@ def _eje(f: m.Factura, cands: list[dict[str, Any]], rango: int = 150) -> dict[st
 
 
 def _detalle_ctx(db: Session, u: m.Usuario, f: m.Factura) -> dict[str, Any]:
-    cands = reconcile.candidatos(db, f) if f.estado in (m.REVISAR, m.SIN_MATCH, m.MANUAL, m.SEGURO, m.PROBABLE, m.PENDIENTE_BANCO) else []
+    cands = reconcile.candidatos(db, f, viewer=u) if f.estado in (m.REVISAR, m.SIN_MATCH, m.MANUAL, m.SEGURO, m.PROBABLE, m.PENDIENTE_BANCO) else []
     if f.estado == m.MANUAL:                     # al revisar lo ya decidido solo interesa el movimiento elegido
         cands = [c for c in cands if c["propuesto"]]
     bcp_min, bcp_max = reconcile.cobertura_bcp(db)
@@ -204,6 +204,12 @@ def _accion(db: Session, fn) -> JSONResponse:
 def api_confirmar(fid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
     f = factura_permitida(db, u, fid)
     return _accion(db, lambda: reconcile.confirmar(db, f, int(datos.get("mov_id", 0)), u, str(datos.get("nota", ""))))
+
+
+@router.post("/api/facturas/{fid}/reasignar")
+def api_reasignar(fid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(solo_admin)):
+    f = factura_permitida(db, u, fid)
+    return _accion(db, lambda: reconcile.reasignar(db, f, int(datos.get("mov_id", 0)), u, str(datos.get("nota", ""))))
 
 
 @router.post("/api/facturas/{fid}/excluir")

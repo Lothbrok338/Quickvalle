@@ -89,7 +89,7 @@ class DecisionInvalida(ValueError):
     pass
 
 
-def candidatos(db: Session, f: m.Factura, ventana_h: int = 36) -> list[dict[str, Any]]:
+def candidatos(db: Session, f: m.Factura, ventana_h: int = 36, viewer: m.Usuario | None = None) -> list[dict[str, Any]]:
     """Todos los movimientos BCP con el mismo monto cerca en el tiempo (lo que ve la persona)."""
     ini, fin = f.fecha_hora - dt.timedelta(hours=ventana_h), f.fecha_hora + dt.timedelta(hours=ventana_h)
     movs = list(db.scalars(select(m.Movimiento).where(
@@ -108,7 +108,13 @@ def candidatos(db: Session, f: m.Factura, ventana_h: int = 36) -> list[dict[str,
             "id": mv.id, "fecha_hora": mv.fecha_hora, "nro_oper": mv.nro_oper, "glosa": mv.glosa.strip(),
             "ciudad": mv.ciudad, "dif_seg": abs(d), "dif_signed": d, "es_qr": mv.es_qr,
             "monto_cent": mv.monto_cent, "extra": mv.extra or {},
-            "usado_por": (f"{sedes[usado.sede_id].codigo} · F-{usado.nro_factura}" if usado and usado.id != f.id else None),
+            # Un encargado de sede no ve datos de facturas de OTRA sede: solo que el movimiento ya está tomado.
+            "usado_por": (None if not usado or usado.id == f.id else
+                          (f"{sedes[usado.sede_id].codigo} · F-{usado.nro_factura}" if (viewer is None or viewer.rol == "ADMIN"
+                                                                                       or usado.sede_id == viewer.sede_id)
+                           else "otra sede")),
+            "usado_id": usado.id if usado and usado.id != f.id else None,
+            "usado_sap": bool(usado and usado.asiento_id),
             "libre": usado is None or usado.id == f.id,
             "propuesto": f.mov_propuesto_id == mv.id or f.mov_id == mv.id,
         })
@@ -128,7 +134,10 @@ def confirmar(db: Session, f: m.Factura, mov_id: int, usuario: m.Usuario, nota: 
         raise DecisionInvalida("El monto del movimiento no coincide con la factura")
     otra = db.scalar(select(m.Factura).where(m.Factura.mov_id == mov_id, m.Factura.id != f.id))
     if otra:
-        raise DecisionInvalida(f"Ese movimiento ya está asignado a F-{otra.nro_factura}")
+        if usuario.rol == "ADMIN" or otra.sede_id == usuario.sede_id:
+            raise DecisionInvalida(f"Ese movimiento ya está asignado a F-{otra.nro_factura}")
+        raise DecisionInvalida("Ese movimiento ya está asignado a otra sede. Pasa la factura a seguimiento con el motivo "
+                               "«Movimiento usado por otra sede» y el administrador nacional lo revisa.")
     d = (mv.fecha_hora - f.fecha_hora).total_seconds()
     f.mov_id, f.mov_propuesto_id, f.estado, f.origen = mv.id, None, m.MANUAL, "MANUAL"
     f.dif_seg, f.dif_signed, f.nota = abs(d), d, nota[:300]
@@ -170,3 +179,29 @@ def reabrir(db: Session, f: m.Factura, usuario: m.Usuario, _desde_seguimiento: b
     common.evento(db, usuario, "REABRIR", "factura", f.id, f.sede_id)
     db.flush()
     ejecutar(db)
+
+
+def reasignar(db: Session, destino: m.Factura, mov_id: int, usuario: m.Usuario, nota: str = "") -> dict[str, str]:
+    """Solo el administrador nacional: le quita el movimiento a la factura que lo tiene y se lo da a `destino`.
+
+    La factura que lo tenía vuelve al cruce (puede quedar sin match o con otro candidato). Nada de lo enviado a SAP se toca.
+    """
+    if usuario.rol != "ADMIN":
+        raise DecisionInvalida("Solo el administrador nacional puede reasignar un movimiento entre facturas")
+    owner = db.scalar(select(m.Factura).where(m.Factura.mov_id == mov_id, m.Factura.id != destino.id))
+    if owner is None:
+        confirmar(db, destino, mov_id, usuario, nota)
+        return {"antes": "libre"}
+    if owner.asiento_id:
+        raise DecisionInvalida(f"El movimiento pertenece a F-{owner.nro_factura} ({owner.sede.codigo}), que ya fue enviada a SAP")
+    if destino.asiento_id:
+        raise DecisionInvalida("La factura destino ya fue enviada a SAP")
+    previo = f"{owner.sede.codigo} · F-{owner.nro_factura}"
+    owner.mov_id = owner.mov_propuesto_id = None
+    owner.estado, owner.origen, owner.nota, owner.motivo = m.PENDIENTE_BANCO, "AUTO", "", ""
+    owner.dif_seg = owner.dif_signed = owner.confianza = None
+    db.flush()
+    confirmar(db, destino, mov_id, usuario, nota or f"Reasignado desde {previo}")
+    common.evento(db, usuario, "REASIGNAR", "factura", destino.id, destino.sede_id, desde=previo, hacia=f"F-{destino.nro_factura}", mov=mov_id)
+    ejecutar(db)                      # la factura que lo perdió se vuelve a evaluar sin ese movimiento
+    return {"antes": previo}

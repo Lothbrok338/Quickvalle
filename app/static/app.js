@@ -151,6 +151,9 @@ const QV = (() => {
       $('#btn-confirmar')?.addEventListener('click', () => confirmar(fid));
       $('#btn-excluir-abrir')?.addEventListener('click', () => abrirExcluir());
       $('#btn-excluir')?.addEventListener('click', () => excluir(fid));
+      $$('[data-reasignar]', det).forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation();
+        if (!confirm('¿Quitarle este movimiento a ' + b.dataset.de + ' y asignarlo a esta factura?\n\nLa otra factura vuelve al cruce y se evalúa de nuevo. Queda registrado.')) return;
+        resolver('/api/facturas/' + fid + '/reasignar', { mov_id: +b.dataset.reasignar }, 'Movimiento reasignado'); }));
       $('#btn-deshacer')?.addEventListener('click', () => resolver('/api/facturas/' + fid + '/reabrir', undefined, 'Decisión deshecha: vuelve al cruce'));
       $('#nota')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); excluir(fid); } });
     }

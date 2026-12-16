@@ -51,7 +51,10 @@
             {% if c.propuesto %}<span class="chip info plain" style="margin-left:6px">{{ 'Elegido' if f.estado == 'MANUAL' else ('Más cercano' if f.estado == 'SIN_MATCH' else 'Propuesto') }}</span>{% endif %}
             {% if c.ciudad %}<span class="chip warn plain" style="margin-left:6px">{{ c.ciudad|title }}</span>{% endif %}
             {% if not c.es_qr %}<span class="chip plain" style="margin-left:6px">sin «QR» en glosa</span>{% endif %}</div>
-          <div class="m num">{{ fecha(c.fecha_hora) }}{% if c.usado_por %} · <span style="color:var(--bad-ink)">ya usado por {{ c.usado_por }}</span>{% endif %}</div>
+          <div class="m num">{{ fecha(c.fecha_hora) }}{% if c.usado_por %} · <span style="color:var(--bad-ink)">ya asignado a {{ c.usado_por }}</span>
+            {% if u.rol == 'ADMIN' and puede and not decidida and not c.usado_sap %}<button class="btn sm danger" style="margin-left:8px" data-reasignar="{{ c.id }}" data-de="{{ c.usado_por }}">Quitárselo y asignarlo aquí</button>
+            {% elif c.usado_sap %}<span class="chip plain" style="margin-left:6px">ya en SAP</span>
+            {% elif u.rol != 'ADMIN' and c.usado_por == 'otra sede' %}<span class="muted small"> · pásala a seguimiento: «Movimiento usado por otra sede»</span>{% endif %}{% endif %}</div>
           <div class="bank">
             <span><i>Monto</i>Bs {{ bs(c.monto_cent) }}</span>
             {% if x.get('tipo') %}<span><i>Tipo</i>{{ x.tipo }}</span>{% endif %}

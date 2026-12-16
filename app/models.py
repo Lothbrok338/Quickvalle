@@ -148,6 +148,7 @@ MOTIVOS_SEGUIMIENTO = {
     "CONTACTAR_ESTUDIANTE": "Contactar al estudiante",
     "ANULAR_FACTURA": "Anular la factura en SIU",
     "OTRO_BANCO": "Verificar pago por otro banco",
+    "CONFLICTO_OTRA_SEDE": "Movimiento usado por otra sede",
     "OTRO": "Otro",
 }
 RESOLUCIONES_SEGUIMIENTO = {
