@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Usuarios{% endblock %}
+{% block h1 %}Administración{% endblock %}
+{% block page %}
+{% set seccion='usuarios' %}{% include "_admin_tabs.html" %}
+<div class="card"><div class="bd flush tbl-wrap"><table class="t"><thead><tr><th>Usuario</th><th>Rol</th><th>Sede</th><th>Último ingreso</th><th>Estado</th><th></th></tr></thead><tbody>
+{% for x in lista %}{% set ult = ultimos.get(x.id) %}<tr><td><b>{{ x.nombre }}</b><div class="muted small">{{ x.email }}</div></td>
+<td>{{ {'ADMIN':'Administrador nacional','CONTADOR':'Contador de sede','LECTOR':'Solo lectura'}[x.rol] }}</td><td>{{ x.sede.codigo if x.sede else 'Todas' }}</td>
+<td class="nowrap">{% if ult %}{{ fecha(ult[0]) }}<div class="muted small mono">{{ ult[1] or '' }}</div>{% else %}<span class="muted">Nunca ingresó</span>{% endif %}</td>
+<td>{% if not x.activo %}<span class="chip plain">Desactivado</span>{% elif x.ultima_actividad and (ahora - x.ultima_actividad).total_seconds() < 300 %}<span class="chip ok">En línea</span>{% elif x.debe_cambiar_clave %}<span class="chip warn">Clave temporal</span>{% else %}<span class="chip plain">Activo</span>{% endif %}</td>
+<td class="r"><a class="btn sm" href="/admin/usuarios?editar={{ x.id }}">Editar</a></td></tr>{% endfor %}
+</tbody></table></div></div>
+<form class="card" method="post" action="/admin/usuarios" style="margin-top:16px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ sel.id if sel else 0 }}">
+<div class="hd"><h2>{{ 'Editar: ' ~ sel.nombre if sel else 'Nuevo usuario' }}</h2>{% if sel %}<a class="btn sm ghost" href="/admin/usuarios">Cancelar</a>{% endif %}</div><div class="bd"><div class="form-grid">
+<div><label class="lbl">Nombre</label><input class="field" style="width:100%" name="nombre" value="{{ sel.nombre if sel else '' }}" required></div>
+<div><label class="lbl">Correo (es su usuario)</label><input class="field" style="width:100%" type="email" name="email" value="{{ sel.email if sel else '' }}" required></div>
+<div><label class="lbl">Rol</label><select class="field" style="width:100%" name="rol">{% for k,l in [('CONTADOR','Contador de sede'),('LECTOR','Solo lectura'),('ADMIN','Administrador nacional')] %}<option value="{{ k }}" {{ 'selected' if sel and sel.rol==k }}>{{ l }}</option>{% endfor %}</select></div>
+<div><label class="lbl">Sede</label><select class="field" style="width:100%" name="sede_id"><option value="">— (solo administrador)</option>{% for s in sedes %}<option value="{{ s.id }}" {{ 'selected' if sel and sel.sede_id==s.id }}>{{ s.nombre }}</option>{% endfor %}</select></div>
+<div><label class="lbl">{{ 'Nueva contraseña temporal (opcional, mín. 8)' if sel else 'Contraseña temporal (mín. 8)' }}</label><input class="field" style="width:100%" type="password" name="password" minlength="8" {{ '' if sel else 'required' }} autocomplete="new-password"></div>
+{% if sel %}<div style="display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activo" {{ 'checked' if sel.activo }}> Usuario activo</label></div>{% endif %}</div>
+<p class="muted small" style="margin-top:10px">La contraseña que fijas es temporal: en su primer ingreso la persona debe cambiarla por una propia.</p>
+<div style="margin-top:14px"><button class="btn primary">{{ 'Guardar cambios' if sel else 'Crear usuario' }}</button></div></div></form>
+{% endblock %}

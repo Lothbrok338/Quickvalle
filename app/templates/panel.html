@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Panel{% endblock %}
+{% block h1 %}Panel{% endblock %}
+{% block page %}
+{% set pct = (res.pct*100)|round|int %}
+<div class="page-head">
+  <div><h2 style="font-size:20px">{{ sede_sel.nombre if sede_sel else ('Todas las sedes' if u.rol=='ADMIN' else u.sede.nombre) }} · {{ nombre_periodo(per) }}</h2>
+    <p>Facturas QR contra el extracto BCP. Lo que aún no tiene banco queda pendiente y se concilia solo cuando llega el extracto.</p></div>
+  <div class="grow"></div>
+  {% if not solo_lectura %}<a class="btn primary" href="/cargar">{{ icon('upload') }}Cargar archivos</a>{% endif %}
+</div>
+
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="card kpi">
+    <div class="lab"><span class="dot" style="background:var(--ok)"></span>Conciliadas</div>
+    <div class="val">{{ res.conciliadas }}<span class="muted small" style="font-weight:560"> / {{ res.qr_total }}</span></div>
+    <div class="sub">Bs {{ bs(res.conciliadas_amt) }}</div>
+    <svg class="ring" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="{{ pct }}% conciliado">
+      <circle cx="32" cy="32" r="26" fill="none" stroke="var(--neutral-soft)" stroke-width="7"/>
+      <circle cx="32" cy="32" r="26" fill="none" stroke="var(--ok)" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{ (res.pct*163.36)|round(1) }} 163.36" transform="rotate(-90 32 32)"/>
+      <text x="32" y="36" text-anchor="middle" style="font-size:14px;font-weight:700;fill:var(--ink)">{{ pct }}%</text></svg>
+  </div>
+  <a class="card kpi link" href="/revisar?tab=revisar"><div class="lab"><span class="dot" style="background:var(--warn)"></span>Por revisar</div>
+    <div class="val">{{ res.revisar }}</div><div class="sub">Bs {{ bs(res.revisar_amt) }}</div></a>
+  <a class="card kpi link" href="/revisar?tab=pendientes"><div class="lab"><span class="dot" style="background:var(--wait)"></span>Esperando banco</div>
+    <div class="val">{{ res.pendiente }}</div>
+    <div class="sub">{% if cov.bcp[1] %}BCP hasta {{ corta(cov.bcp[1]) }}{% else %}Sin extracto BCP{% endif %}</div></a>
+  <a class="card kpi link" href="/revisar?tab=sin_match"><div class="lab"><span class="dot" style="background:var(--bad)"></span>Sin match</div>
+    <div class="val">{{ res.sin_match }}</div><div class="sub">Bs {{ bs(res.sin_match_amt) }}</div></a>
+</div>
+
+<div class="grid g-main">
+  <div class="card">
+    <div class="hd"><h2>Facturas QR por día</h2><div class="legend">{% for k,l,c in leyenda %}<span><i style="background:{{ c }}"></i>{{ l }}</span>{% endfor %}</div></div>
+    <div class="bd chart">{{ grafico }}</div>
+  </div>
+  <div class="card">
+    <div class="hd"><h2>Qué hacer ahora</h2></div>
+    <div class="bd flush">
+      {% for t in tareas %}
+      <a class="todo" href="{{ t.url }}"><div class="ico" style="background:var(--{{ t.tono }}-soft);color:var(--{{ t.tono }}-ink)">{{ icon(t.icono) }}</div>
+        <div><b>{{ t.titulo }}</b><span>{{ t.detalle }}</span></div><span class="go">{{ icon('arrow','sm') }}</span></a>
+      {% else %}
+      <div class="empty"><b>Todo al día</b>No hay nada pendiente de tu parte en este período.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% if sedes_tabla %}
+<div class="card" style="margin-top:16px">
+  <div class="hd"><h2>Avance por sede</h2><span class="muted small">{{ nombre_periodo(per) }}</span></div>
+  <div class="bd flush tbl-wrap"><table class="t"><thead><tr><th>Sede</th><th style="width:34%">Avance</th><th class="r">Conciliadas</th><th class="r">Revisar</th><th class="r">Sin match</th><th class="r">Esperando</th><th>Último SIU</th></tr></thead><tbody>
+  {% for r in sedes_tabla %}<tr>
+    <td><a href="/panel?sede={{ r.sede.id }}"><b>{{ r.sede.nombre }}</b></a> <span class="muted small">{{ r.sede.codigo }}</span></td>
+    <td>{% if r.total %}<div class="prog" title="{{ r.conc }} de {{ r.total }}">
+        <b style="width:{{ r.conc/r.total*100 }}%;background:var(--ok)"></b><b style="width:{{ r.revisar/r.total*100 }}%;background:var(--warn)"></b>
+        <b style="width:{{ r.sin/r.total*100 }}%;background:var(--bad)"></b><b style="width:{{ r.pend/r.total*100 }}%;background:var(--wait)"></b></div>
+      {% else %}<span class="muted small">Sin datos cargados</span>{% endif %}</td>
+    <td class="r num">{{ r.conc }}</td><td class="r num">{{ r.revisar }}</td><td class="r num">{{ r.sin }}</td><td class="r num">{{ r.pend }}</td>
+    <td class="muted nowrap">{{ corta(r.ultimo) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:16px">
+  <div class="hd"><h2>Actividad reciente</h2></div>
+  <div class="bd flush tbl-wrap">
+  {% if actividad %}<table class="t"><thead><tr><th>Archivo</th><th>Tipo</th><th>Sede</th><th>Cobertura</th><th>Cargado por</th><th>Cuándo</th></tr></thead><tbody>
+    {% for a in actividad %}<tr><td><b>{{ a.nombre }}</b></td><td><span class="chip info plain">{{ a.tipo }}</span></td><td>{{ a.sede.codigo if a.sede else 'Nacional' }}</td>
+      <td class="muted nowrap">{{ corta(a.desde) }} → {{ corta(a.hasta) }}</td><td>{{ a.usuario.nombre if a.usuario else '—' }}</td><td class="muted nowrap">{{ corta(a.creado) }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty"><b>Aún no hay cargas</b>Empieza subiendo el reporte SIU y el extracto del banco.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

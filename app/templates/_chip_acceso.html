@@ -1,0 +1,2 @@
+{% set mapa = {'LOGIN_OK':('Ingreso','ok'),'LOGIN_FALLIDO':('Intento fallido','bad'),'LOGOUT':('Salida',''),'BLOQUEADO':('Bloqueado','bad'),'EXPIRADA':('Sesión expirada','warn'),'CLAVE':('Cambio de clave','info')} %}
+{% set x = mapa.get(a.evento, (a.evento,'')) %}<span class="chip {{ x[1] }}">{{ x[0] }}</span>

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Mi cuenta{% endblock %}
+{% block h1 %}Mi cuenta{% endblock %}
+{% block page %}
+{% if forzado %}<div class="note warn" style="margin-bottom:16px">{{ icon('lock') }}<div><b>Define tu contraseña personal.</b> La que te dio el administrador es temporal: elige una propia para continuar.</div></div>{% endif %}
+{% if ok %}<div class="note ok" style="margin-bottom:16px">{{ icon('check') }}<div>Contraseña actualizada.</div></div>{% elif err %}<div class="note bad" style="margin-bottom:16px">{{ icon('alert') }}<div>{{ err }}</div></div>{% endif %}
+<div class="grid g2" style="align-items:start">
+  <form class="card" method="post" action="/cuenta"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="hd"><h2>Cambiar contraseña</h2></div><div class="bd" style="display:flex;flex-direction:column;gap:14px">
+      <div><label class="lbl">Contraseña actual</label><input class="field" style="width:100%" type="password" name="actual" autocomplete="current-password" required></div>
+      <div><label class="lbl">Nueva contraseña (mín. {{ min_clave }} caracteres)</label><input class="field" style="width:100%" type="password" name="nueva" minlength="{{ min_clave }}" autocomplete="new-password" required></div>
+      <div><label class="lbl">Repetir nueva contraseña</label><input class="field" style="width:100%" type="password" name="repetir" minlength="{{ min_clave }}" autocomplete="new-password" required></div>
+      <div><button class="btn primary">Guardar contraseña</button></div></div></form>
+  <div class="card"><div class="hd"><h2>Mis últimos accesos</h2></div><div class="bd flush tbl-wrap"><table class="t"><thead><tr><th>Cuándo</th><th>Evento</th><th>IP</th><th>Dispositivo</th></tr></thead><tbody>
+    {% for a in mios %}<tr><td class="nowrap muted num">{{ fecha(a.ts) }}</td><td>{% include "_chip_acceso.html" %}</td><td class="mono">{{ a.ip or '—' }}</td><td class="small">{{ dispositivo(a.agente) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="bd muted small" style="border-top:1px solid var(--line)">Si ves un acceso que no reconoces, cambia tu contraseña y avisa al administrador.</div></div>
+</div>
+{% endblock %}

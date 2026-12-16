@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Cargar archivos{% endblock %}
+{% block h1 %}Cargar archivos{% endblock %}
+{% block page %}
+<div class="page-head"><div><h2 style="font-size:20px">Arrastra tus archivos</h2>
+  <p>El sistema reconoce cada uno por su contenido, no por el nombre. Puedes subir varios a la vez y en cualquier orden.</p></div></div>
+
+{% if solo_lectura %}<div class="note warn">{{ icon('lock') }}<div>Tu usuario es de solo lectura.</div></div>
+{% else %}
+<label class="drop" id="drop" for="file">
+  <div class="big">{{ icon('upload','lg') }}</div>
+  <b>Suelta aquí los archivos o haz clic para elegirlos</b>
+  <span>SIU (.xls / .xlsx){% if u.rol=='ADMIN' %} · BCP · BNB · ATC (.csv) · ATC clasificado{% endif %}</span>
+  <input id="file" type="file" multiple accept=".xls,.xlsx,.xlsm,.csv" class="sr">
+</label>
+{% if pendientes_totales %}
+<div class="note" style="margin-top:14px;background:var(--wait-soft);border-color:transparent;color:var(--wait-ink)">{{ icon('clock') }}
+  <div><b>{{ pendientes_totales }} facturas esperan el extracto BCP.</b> Cuando cargues el siguiente extracto se concilian automáticamente; no tienes que hacer nada más.</div></div>
+{% endif %}
+<div class="card" id="resultados" style="margin-top:16px;display:none"><div class="hd"><h2>Resultado</h2></div><div id="lista"></div></div>
+{% endif %}
+
+<h2 style="margin:28px 0 12px">Qué tengo cargado</h2>
+<div class="grid g4">
+  <div class="cov"><div class="k">{{ icon('bank','sm') }}Extracto BCP</div>
+    <div class="v">{{ corta(cov.bcp[1]) }}</div><div class="muted small">{% if cov.bcp[0] %}desde {{ fecha(cov.bcp[0], False) }}{% else %}Sin cargar{% endif %}</div></div>
+  <div class="cov"><div class="k">{{ icon('bank','sm') }}Extracto BNB</div>
+    <div class="v">{{ corta(cov.bnb[1]) }}</div><div class="muted small">{% if cov.bnb[0] %}desde {{ fecha(cov.bnb[0], False) }}{% else %}Sin cargar{% endif %}</div></div>
+  <div class="cov"><div class="k">{{ icon('card','sm') }}Reporte ATC</div>
+    <div class="v">{{ corta(cov.atc[1]) }}</div><div class="muted small">{% if cov.atc[0] %}desde {{ fecha(cov.atc[0], False) }}{% else %}Sin cargar{% endif %}</div></div>
+  <div class="cov"><div class="k">{{ icon('building','sm') }}SIU por sede</div>
+    {% for s in sedes %}{% if (u.rol=='ADMIN') or s.id==u.sede_id %}<div class="small" style="display:flex;justify-content:space-between"><span>{{ s.codigo }}</span><b class="num">{{ corta(cov.siu.get(s.id,(None,))[0]) }}</b></div>{% endif %}{% endfor %}</div>
+</div>
+
+<div class="card" style="margin-top:20px"><div class="hd"><h2>Cargas recientes</h2></div><div class="bd flush tbl-wrap">
+{% if actividad %}<table class="t"><thead><tr><th>Archivo</th><th>Tipo</th><th>Sede</th><th>Cobertura</th><th>Filas</th><th>Por</th><th>Cuándo</th></tr></thead><tbody>
+{% for a in actividad %}<tr><td><b>{{ a.nombre }}</b></td><td><span class="chip info plain">{{ a.tipo }}</span></td><td>{{ a.sede.codigo if a.sede else 'Nacional' }}</td>
+<td class="muted nowrap">{{ corta(a.desde) }} → {{ corta(a.hasta) }}</td><td class="num">{{ a.filas }}</td><td>{{ a.usuario.nombre if a.usuario else '—' }}</td><td class="muted nowrap">{{ fecha(a.creado) }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<div class="empty"><b>Sin cargas todavía</b></div>{% endif %}</div></div>
+{% endblock %}
+{% block scripts %}<script>QV.initUpload();</script>{% endblock %}

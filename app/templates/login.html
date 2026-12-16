@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ingresar · QuickValle</title>
+<script>try{var t=localStorage.getItem('qv-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/static/app.css?v=1"></head>
+<body>
+<div class="login"><div class="card">
+  <div class="brand"><div class="mark">{{ icon('review','lg') }}</div><div><b>QuickValle</b><span>Conciliación bancaria · Univalle</span></div></div>
+  <h1 style="margin-bottom:4px">Ingresar</h1><p class="muted" style="margin-bottom:20px">Usa tu correo institucional.</p>
+  {% if error %}<div class="note bad" style="margin-bottom:14px" role="alert">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label class="lbl" for="email">Correo</label><input class="field" id="email" name="email" type="email" autocomplete="username" required autofocus></div>
+    <div><label class="lbl" for="password">Contraseña</label><input class="field" id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" style="height:42px;justify-content:center">Entrar</button>
+  </form>
+</div></div>
+</body></html>

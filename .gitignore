@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+data/
+*.db
+salidas/
+referencia/
+run_dic.py
+.pytest_cache/
+plantillas/

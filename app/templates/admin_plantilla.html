@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Plantilla SAP{% endblock %}
+{% block h1 %}Administración{% endblock %}
+{% block page %}
+{% set seccion='plantilla' %}{% include "_admin_tabs.html" %}
+<div class="note info" style="margin-bottom:16px">{{ icon('lock') }}<div><b>La plantilla se guarda tal cual y nunca se modifica.</b> Cada asiento es una copia en la que solo se escriben la cabecera (fila 10) y el detalle (desde la fila 16). Todo lo demás —estructura, estilos y el complemento de SAP— se conserva idéntico.</div></div>
+<div class="card"><div class="hd"><h2>Plantilla activa</h2></div><div class="bd">
+{% if activa %}<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div class="res" style="padding:0;border:0"><div class="ico">{{ icon('file') }}</div><div><b>{{ activa.nombre }}</b><div class="meta">Guardada el {{ fecha(activa.creado) }} · sello <span class="mono">{{ activa.sha256[:16] }}</span></div></div></div>
+<div class="grow" style="flex:1"></div><a class="btn" href="/admin/plantilla/{{ activa.id }}/descargar">{{ icon('download','sm') }}Descargar original</a></div>
+{% else %}<div class="empty"><b>No hay plantilla cargada</b>Sube la plantilla maestra SAP en blanco.</div>{% endif %}</div></div>
+<form class="card" method="post" action="/admin/plantilla" enctype="multipart/form-data" style="margin-top:16px"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="hd"><h2>Subir plantilla maestra</h2></div><div class="bd"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+<input class="field" type="file" name="archivo" accept=".xlsx" required style="height:auto;padding:8px"><button class="btn primary">Guardar en la base de datos</button></div>
+<p class="muted small" style="margin-top:8px">Se valida que sea la plantilla «Upload entrada de diario general» (hoja 03 con BUKRS, HKONT, SGTXT, WRSOL, WRHAB, PRCTR, VALUT, ZUONR).</p></div></form>
+{% if hist|length > 1 %}<div class="card" style="margin-top:16px"><div class="hd"><h2>Versiones anteriores</h2></div><div class="bd flush"><table class="t"><tbody>
+{% for p in hist %}<tr><td><b>{{ p.nombre }}</b> {% if p.activa %}<span class="chip ok">Activa</span>{% endif %}</td><td class="muted">{{ fecha(p.creado) }}</td><td class="mono">{{ p.sha256[:10] }}</td>
+<td class="r"><a class="btn sm" href="/admin/plantilla/{{ p.id }}/descargar">Descargar</a>
+{% if not p.activa %}<form method="post" action="/admin/plantilla/{{ p.id }}/activar" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm">Activar</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endblock %}

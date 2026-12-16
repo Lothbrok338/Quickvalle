@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Tarjetas{% endblock %}
+{% block h1 %}Tarjetas{% endblock %}
+{% block page %}
+<div class="page-head"><div><h2 style="font-size:20px">Cobros con tarjeta (ATC)</h2>
+  <p>El reporte ATC es nacional. Cada transacción se asigna a la sede cuyo SIU la registró; el abono del día llega al BNB por el neto exacto.</p></div></div>
+
+<div class="card"><div class="bd flush tbl-wrap">
+{% if liqs %}
+<table class="t"><thead><tr><th>Ventas del día</th><th class="r">Trx</th>{% if vista_nacional %}<th class="r">Bruto</th><th class="r">Comisión</th><th class="r">Neto</th>{% else %}<th class="r">Mi bruto</th>{% endif %}
+<th>Abono en BNB</th><th>Estado</th>{% if vista_nacional %}<th>Reparto por sede</th>{% endif %}</tr></thead><tbody>
+{% for x in liqs %}<tr>
+<td class="nowrap"><b>{{ fecha(x.fecha, False) }}</b></td><td class="r num">{{ x.n }}</td>
+{% if vista_nacional %}<td class="r num">{{ bs(x.bruto) }}</td><td class="r num">{{ bs(x.comision) }}</td><td class="r num"><b>{{ bs(x.neto) }}</b></td>
+{% else %}<td class="r num"><b>{{ bs(x.por_sede_id.get(mis_ids[0], 0)) }}</b></td>{% endif %}
+<td class="nowrap">{% if x.abono %}{{ fecha(x.abono.fecha_hora, False) }} <span class="muted small mono">{{ x.abono.codigo }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+<td>{{ chip(x.estado) }}{% if x.bloqueada and vista_nacional %} <span class="chip warn" title="Hay transacciones sin sede: el asiento no puede cuadrar">{{ x.n_sin_sede }} sin sede</span>{% endif %}</td>
+{% if vista_nacional %}<td>{% for c,v in x.por_sede.items() %}<span class="chip plain" style="margin:2px">{{ c }} {{ bs(v) }}</span>{% else %}<span class="muted small">Ninguna clasificada</span>{% endfor %}</td>{% endif %}
+</tr>{% endfor %}</tbody></table>
+{% else %}<div class="empty"><b>Sin transacciones ATC en este período</b>{% if u.rol=='ADMIN' %}Carga el reporte ATC (.csv) y el extracto BNB desde «Cargar archivos».{% else %}El administrador nacional carga el reporte ATC y el BNB.{% endif %}</div>{% endif %}
+</div></div>
+
+{% if u.rol == 'ADMIN' %}
+<div class="card" style="margin-top:16px"><div class="hd"><h2>Transacciones sin sede</h2><span class="muted small">{{ sin_sede|length }}</span></div>
+<div class="bd flush tbl-wrap">
+{% if sin_sede %}
+<div class="note info" style="margin:14px 18px">{{ icon('info') }}<div>Se asignan solas cuando el SIU de la sede que cobró ya está cargado (mismo monto y fecha). Mientras tanto puedes asignarlas a mano, o importar el Excel ATC clasificado por sede desde «Cargar archivos».</div></div>
+<table class="t"><thead><tr><th>Fecha y hora</th><th>Comprobante</th><th class="r">Importe</th><th class="r">Neto</th><th style="width:260px">Asignar a</th></tr></thead><tbody>
+{% for t in sin_sede %}<tr data-tid="{{ t.id }}"><td class="nowrap num">{{ fecha(t.fecha_hora) }}</td><td class="mono">{{ t.comprobante }}</td><td class="r num">{{ bs(t.importe_cent) }}</td><td class="r num">{{ bs(t.neto_cent) }}</td>
+<td><select class="field sede-sel" style="width:100%"><option value="">Elegir sede…</option>{% for s in sedes %}<option value="{{ s.id }}">{{ s.nombre }}</option>{% endfor %}</select></td></tr>{% endfor %}
+</tbody></table>
+{% else %}<div class="empty"><b>Todas las transacciones tienen sede</b></div>{% endif %}
+</div></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>QV.initTarjetas();</script>{% endblock %}

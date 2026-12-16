@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Parámetros{% endblock %}
+{% block h1 %}Administración{% endblock %}
+{% block page %}
+{% set seccion='parametros' %}{% include "_admin_tabs.html" %}
+<form method="post" action="/admin/parametros"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="card"><div class="hd"><h2>Criterios del cruce QR</h2></div><div class="bd"><div class="form-grid">
+{% for k,l in [('seguro_seg','Seguro hasta (segundos)'),('probable_seg','Probable hasta (segundos)'),('revisar_seg','Revisar hasta (segundos)'),('margen_ambiguo_seg','Margen de ambigüedad (s)'),('penal_otra_ciudad_seg','Penalización por otra ciudad (s)')] %}
+<div><label class="lbl">{{ l }}</label><input class="field" style="width:100%" name="{{ k }}" value="{{ umb[k] }}" inputmode="decimal"></div>{% endfor %}
+<div style="display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="degradar_ambiguos" {{ 'checked' if umb.degradar_ambiguos }}> Pasar a revisión si hay otro candidato casi igual</label></div></div></div></div>
+<div class="card" style="margin-top:16px"><div class="hd"><h2>Tarjetas / ATC nacional</h2></div><div class="bd"><div class="form-grid">
+{% for k,l in [('cuenta_banco','Cuenta banco (neto)'),('cuenta_comision','Cuenta comisión'),('cuenta_transitoria','Cuenta transitoria (bruto por sede)'),('ventana_dias','Días para buscar el abono en BNB'),('centro_beneficio','Centro de beneficio'),('desfase_horas_csv','Desfase de horas del CSV'),('asig_comision','Asignación de la comisión'),('texto_cab','Texto cabecera'),('referencia','Referencia'),('sociedad','Sociedad'),('tipo_doc','Tipo de documento'),('moneda','Moneda')] %}
+<div><label class="lbl">{{ l }}</label><input class="field" style="width:100%" name="{{ k }}" value="{{ atc[k] }}"></div>{% endfor %}</div></div></div>
+<div style="margin-top:16px;display:flex;gap:10px"><button class="btn primary">Guardar parámetros</button></div></form>
+<form method="post" action="/admin/reconciliar" style="margin-top:14px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">{{ icon('refresh','sm') }}Reevaluar facturas abiertas con estos criterios</button>
+<span class="muted small" style="margin-left:8px">Solo toca pendientes, sin match y por revisar. Lo confirmado y lo enviado a SAP no cambia.</span></form>
+{% endblock %}

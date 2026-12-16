@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Revisar{% endblock %}
+{% block h1 %}Revisar{% endblock %}
+{% block page %}
+<div class="page-head"><div><h2 style="font-size:20px">Casos que necesitan una decisión</h2>
+  <p>Cada caso muestra la factura, el movimiento que propone el sistema y su nivel de confianza. Tú decides.</p></div><div class="grow"></div>
+  <div class="seg" role="tablist">
+    {% for k,(est,label) in tabs.items() %}<a role="tab" class="{{ 'on' if tab==k }}" href="/revisar?tab={{ k }}">{{ label }} <span class="badge {{ '' if tab==k else 'soft' }}">{{ conteos[k] }}</span></a>{% endfor %}
+  </div>
+</div>
+
+{% if not cola %}
+<div class="card"><div class="empty"><b>{{ 'Nada por revisar 🎉' if tab=='revisar' else ('No hay facturas sin match' if tab=='sin_match' else 'No hay facturas esperando al banco') }}</b>
+  {% if tab=='pendientes' %}Cuando cargues un extracto que no cubra alguna fecha, esas facturas aparecerán aquí.{% else %}Todo lo de este período está resuelto.{% endif %}</div></div>
+{% else %}
+<div class="rv">
+  <div class="card rv-list">
+    <div class="hd"><h2>{{ tabs[tab][1] }}</h2><span class="muted small">{{ cola|length }} casos</span></div>
+    <div class="items" id="items">
+    {% for f in cola %}
+      <a class="rv-item {{ 'on' if sel and sel.id==f.id }}" href="/revisar?tab={{ tab }}&id={{ f.id }}" data-id="{{ f.id }}">
+        <div style="min-width:0"><div class="t1">F-{{ f.nro_factura }} · {{ f.estudiante|title }}</div>
+          <div class="t2">{% if sede_ids|length != 1 %}{{ f.sede.codigo }} · {% endif %}{{ corta(f.fecha_hora) }}{% if f.confianza is not none %} · {{ conf(f.confianza) }}{% endif %}</div></div>
+        <div class="amt">{{ bs(f.monto_cent) }}</div>
+      </a>
+    {% endfor %}
+    </div>
+  </div>
+  <div id="detalle">{% include "_detalle.html" %}</div>
+</div>
+<p class="muted small" style="margin-top:14px"><span class="kbd">↑</span> <span class="kbd">↓</span> navegar · <span class="kbd">Enter</span> confirmar el seleccionado · <span class="kbd">E</span> excluir</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>QV.initRevisar();</script>{% endblock %}

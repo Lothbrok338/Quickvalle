@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Accesos{% endblock %}
+{% block h1 %}Administración{% endblock %}
+{% block page %}
+{% set seccion='accesos' %}{% include "_admin_tabs.html" %}
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card kpi"><div class="lab"><span class="dot" style="background:var(--ok)"></span>Ingresos hoy</div><div class="val">{{ resumen.ingresos_hoy }}</div></div>
+  <div class="card kpi"><div class="lab"><span class="dot" style="background:var(--info)"></span>En línea ahora</div><div class="val">{{ resumen.en_linea }}</div><div class="sub">Actividad en los últimos 5 minutos</div></div>
+  <div class="card kpi"><div class="lab"><span class="dot" style="background:var(--bad)"></span>Intentos fallidos (24 h)</div><div class="val">{{ resumen.fallidos_24h }}</div></div>
+</div>
+<form class="filters" method="get">
+  <select class="field" name="usuario" onchange="this.form.submit()"><option value="0">Todos los usuarios</option>{% for x in usuarios %}<option value="{{ x.id }}" {{ 'selected' if x.id==usuario }}>{{ x.nombre }}</option>{% endfor %}</select>
+  <select class="field" name="evento" onchange="this.form.submit()"><option value="">Todos los eventos</option>{% for k,l in [('LOGIN_OK','Ingresos'),('LOGIN_FALLIDO','Intentos fallidos'),('BLOQUEADO','Bloqueos'),('LOGOUT','Salidas'),('EXPIRADA','Sesiones expiradas'),('CLAVE','Cambios de clave')] %}<option value="{{ k }}" {{ 'selected' if k==evento }}>{{ l }}</option>{% endfor %}</select>
+</form>
+<div class="card"><div class="bd flush tbl-wrap"><table class="t"><thead><tr><th>Cuándo</th><th>Usuario</th><th>Sede</th><th>Evento</th><th>IP</th><th>Dispositivo</th><th>Detalle</th></tr></thead><tbody>
+{% for a in filas %}<tr><td class="nowrap num">{{ fecha(a.ts) }}</td>
+<td>{% if a.usuario %}<b>{{ a.usuario.nombre }}</b>{% else %}<span class="muted">{{ a.email or '—' }}</span>{% endif %}</td>
+<td>{{ a.usuario.sede.codigo if a.usuario and a.usuario.sede else ('Nacional' if a.usuario else '—') }}</td>
+<td>{% include "_chip_acceso.html" %}</td><td class="mono">{{ a.ip or '—' }}</td><td class="small">{{ dispositivo(a.agente) }}</td><td class="muted small">{{ a.detalle }}</td></tr>
+{% else %}<tr><td colspan="7"><div class="empty">Sin registros</div></td></tr>{% endfor %}
+</tbody></table></div></div>
+<p class="muted small" style="margin-top:10px">Se guarda cada ingreso, intento fallido, salida, bloqueo, expiración por inactividad y cambio de clave, con hora, IP y dispositivo. Las acciones sobre datos están en «Auditoría».</p>
+{% endblock %}

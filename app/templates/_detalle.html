@@ -1,0 +1,66 @@
+{% if f %}
+<div class="card" data-fid="{{ f.id }}" id="det">
+  <div class="inv">
+    <div><div class="muted small" style="font-weight:600;margin-bottom:6px">F-{{ f.nro_factura }} · {{ f.sede.nombre }}</div>
+      <div class="amount"><small>Bs</small>{{ bs(f.monto_cent) }}</div></div>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">{{ chip(f.estado) }}{% if f.confianza is not none %}{{ conf(f.confianza) }}{% endif %}</div>
+  </div>
+  <div class="kv">
+    <div><div class="k">Estudiante</div><div class="v">{{ f.estudiante|title }}</div></div>
+    <div><div class="k">Factura emitida</div><div class="v num">{{ fecha(f.fecha_hora) }}</div></div>
+    <div><div class="k">Medio</div><div class="v">{{ f.tipo_pago }} · {{ f.canal }}</div></div>
+    <div><div class="k">NIT / Razón social</div><div class="v">{{ f.nit or '—' }} · {{ f.razon_social or '—' }}</div></div>
+  </div>
+
+  {% if f.estado == 'PENDIENTE_BANCO' %}
+  <div style="padding:0 22px 18px"><div class="note" style="background:var(--wait-soft);border-color:transparent;color:var(--wait-ink)">{{ icon('clock') }}
+    <div><b>Esperando el extracto del banco.</b> El BCP cargado llega hasta <b>{{ fecha(bcp_max) if bcp_max else '—' }}</b>; esta factura es posterior.
+    Cuando cargues el siguiente extracto se concilia sola.</div></div></div>
+  {% elif f.motivo %}
+  <div style="padding:0 22px 18px"><div class="note warn">{{ icon('info') }}<div>{{ f.motivo }}</div></div></div>
+  {% endif %}
+
+  {% if eje %}
+  <div class="muted small" style="padding:0 22px;font-weight:600">Cuándo abonó el banco respecto a la factura</div>
+  <div class="axis" aria-hidden="true">
+    <div class="line"></div><div class="zone" style="left:{{ eje.zona[0] }}%;width:{{ eje.zona[1]-eje.zona[0] }}%"></div>
+    {% for p in eje.puntos %}<div class="pt" title="{{ delta(p.d) }}" style="left:{{ p.x }}%;background:{{ 'var(--brand)' if p.propuesto else ('var(--neutral)' if p.libre else 'var(--bad)') }}"></div>{% endfor %}
+    <div class="lb" style="left:0%;transform:none">−{{ eje.rango }} s</div><div class="lb" style="left:50%">factura</div><div class="lb" style="left:100%;transform:translateX(-100%)">+{{ eje.rango }} s</div>
+    <div class="lb b" style="left:{{ (eje.zona[0]+eje.zona[1])/2 }}%">zona de confianza ±30 s</div>
+  </div>
+  {% endif %}
+
+  {% if f.estado != 'PENDIENTE_BANCO' %}
+  <div style="border-top:1px solid var(--line);margin-top:14px">
+    <div style="padding:14px 18px 6px" class="muted small"><b>Movimientos BCP con el mismo monto</b> (±36 horas)</div>
+    {% if cands %}
+    <div id="cands">
+    {% for c in cands %}
+      <label class="cand {{ 'off' if not c.libre }} {{ 'sel' if c.propuesto }}">
+        <input type="radio" name="mov" value="{{ c.id }}" {{ 'checked' if c.propuesto }} {{ 'disabled' if not c.libre or not puede }}>
+        <div><div class="g">Operación {{ c.nro_oper }} · <span style="font-weight:500">{{ c.glosa or '—' }}</span>
+            {% if c.propuesto %}<span class="chip info plain" style="margin-left:6px">{{ 'Más cercano' if f.estado == 'SIN_MATCH' else 'Propuesto' }}</span>{% endif %}
+            {% if c.ciudad %}<span class="chip warn plain" style="margin-left:6px">{{ c.ciudad|title }}</span>{% endif %}
+            {% if not c.es_qr %}<span class="chip plain" style="margin-left:6px">sin «QR» en glosa</span>{% endif %}</div>
+          <div class="m num">{{ fecha(c.fecha_hora) }}{% if c.usado_por %} · <span style="color:var(--bad-ink)">ya usado por {{ c.usado_por }}</span>{% endif %}</div></div>
+        <div class="delta" style="text-align:right">{{ delta(c.dif_signed) }}<div class="muted tiny" style="font-weight:500">{{ 'banco después' if c.dif_signed>0 else ('banco antes' if c.dif_signed<0 else 'mismo segundo') }}</div></div>
+      </label>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty" style="padding:26px"><b>No hay ningún movimiento BCP con este monto cerca</b>El abono puede haberse hecho por otro banco o con otro monto. Puedes excluirla con una justificación.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if puede %}
+  <div class="actions">
+    {% if f.estado != 'PENDIENTE_BANCO' and cands %}<button class="btn primary" id="btn-confirmar">{{ icon('check','sm') }}Confirmar movimiento <span class="kbd" style="margin-left:4px">Enter</span></button>{% endif %}
+    <button class="btn danger" id="btn-excluir-abrir">{{ icon('x','sm') }}Excluir del cruce <span class="kbd" style="margin-left:4px">E</span></button>
+    <div id="excluir-box" style="display:none;flex:1;min-width:260px;gap:8px">
+      <input class="field" id="nota" placeholder="Justificación (obligatoria)" style="flex:1;width:100%">
+      <button class="btn danger" id="btn-excluir">Excluir</button></div>
+  </div>
+  {% elif not puede %}<div class="actions"><span class="muted small">{{ 'Ya fue enviada a SAP: no se puede modificar.' if f.asiento_id else 'Solo lectura.' }}</span></div>{% endif %}
+</div>
+{% endif %}

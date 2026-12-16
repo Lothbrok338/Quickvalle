@@ -1,0 +1,41 @@
+{% set TIPOS = {'SIU':'Reporte SIU','BCP':'Extracto BCP','BNB':'Extracto BNB','ATC_CSV':'Reporte ATC','ATC_CLASIF':'ATC clasificado'} %}
+<div class="res {{ '' if ok else 'err' }}">
+  <div class="ico">{{ icon('check') if ok else icon('alert') }}</div>
+  <div style="min-width:0;flex:1">
+  {% if ok %}
+    <div><b>{{ r.nombre }}</b> <span class="chip info plain">{{ TIPOS[r.tipo] }}{% if r.sede %} · {{ r.sede }}{% endif %}</span>
+      {% if r.repetido %}<span class="chip plain">Ya se había cargado</span>{% endif %}</div>
+    <div class="meta">{{ r.filas }} filas{% if r.desde %} · {{ fecha(r.desde, True) }} → {{ fecha(r.hasta, True) }}{% endif %}</div>
+    <div class="stats">
+    {% if r.tipo == 'SIU' %}
+      <span class="chip ok">{{ r.nuevas }} nuevas</span>
+      {% if r.actualizadas %}<span class="chip warn">{{ r.actualizadas }} con cambios</span>{% endif %}
+      <span class="chip plain">{{ r.sin_cambio }} sin cambios</span>
+      {% if r.anuladas %}<span class="chip plain">{{ r.anuladas }} anuladas</span>{% endif %}
+      {% if r.incompletas %}<span class="chip bad">{{ r.incompletas }} incompletas</span>{% endif %}
+    {% elif r.tipo in ('BCP','BNB') %}
+      <span class="chip ok">{{ r.nuevos }} movimientos nuevos</span>
+      <span class="chip plain">{{ r.repetidos }} ya estaban</span>
+      {% if r.qr_positivos is defined %}<span class="chip plain">{{ r.qr_positivos }} abonos QR</span>{% endif %}
+    {% elif r.tipo == 'ATC_CSV' %}
+      <span class="chip ok">{{ r.nuevos }} transacciones nuevas</span><span class="chip plain">{{ r.repetidos }} ya estaban</span>
+      <span class="chip info">{{ r.clasificadas }} asignadas a su sede</span>
+      {% if r.sin_clasificar %}<span class="chip warn">{{ r.sin_clasificar }} sin sede todavía</span>{% endif %}
+    {% else %}
+      <span class="chip ok">{{ r.aplicadas }} clasificaciones aplicadas</span>
+      {% if r.sin_sede %}<span class="chip warn">{{ r.sin_sede }} con sede no reconocida</span>{% endif %}
+    {% endif %}
+    </div>
+    {% if r.conciliacion %}{% set c = r.conciliacion %}
+    <div class="note info" style="margin-top:10px">{{ icon('refresh','sm') }}<div>
+      <b>Conciliación actualizada.</b>
+      {{ c.nuevos_seguro + c.nuevos_probable }} facturas quedaron conciliadas
+      {% if c.resueltas_pendientes %}(<b>{{ c.resueltas_pendientes }}</b> eran pendientes que esperaban el banco){% endif %}
+      · {{ c.nuevos_revisar }} por revisar · {{ c.sin_match }} sin match · {{ c.pendientes_banco }} siguen esperando extracto.
+    </div></div>{% endif %}
+    {% for a in r.alertas or [] %}<div class="note warn" style="margin-top:8px">{{ icon('alert','sm') }}<div>{{ a }}</div></div>{% endfor %}
+  {% else %}
+    <div><b>{{ r.nombre }}</b></div><div class="meta" style="color:var(--bad-ink)">{{ r.error }}</div>
+  {% endif %}
+  </div>
+</div>

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Auditoría{% endblock %}
+{% block h1 %}Administración{% endblock %}
+{% block page %}
+{% set seccion='auditoria' %}{% include "_admin_tabs.html" %}
+<form class="filters" method="get"><select class="field" name="accion" onchange="this.form.submit()"><option value="">Todas las acciones</option>{% for a in acciones %}<option {{ 'selected' if a==accion }}>{{ a }}</option>{% endfor %}</select></form>
+<div class="card"><div class="bd flush tbl-wrap"><table class="t"><thead><tr><th>Cuándo</th><th>Quién</th><th>Acción</th><th>Sede</th><th>IP</th><th>Detalle</th></tr></thead><tbody>
+{% for e in eventos %}<tr><td class="muted nowrap num">{{ fecha(e.ts) }}</td><td>{{ e.usuario.nombre if e.usuario else 'Sistema' }}</td><td><span class="chip info plain">{{ e.accion }}</span></td>
+<td>{{ sedes_map[e.sede_id].codigo if e.sede_id and e.sede_id in sedes_map else '—' }}</td><td class="muted small mono">{{ e.ip or '—' }}</td><td class="muted small" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ e.detalle }}</td></tr>
+{% else %}<tr><td colspan="6"><div class="empty">Sin eventos</div></td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

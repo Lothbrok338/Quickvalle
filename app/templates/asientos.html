@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Asientos SAP{% endblock %}
+{% block h1 %}Asientos SAP{% endblock %}
+{% block page %}
+<div class="page-head"><div><h2 style="font-size:20px">Asientos listos para SAP · {{ nombre_periodo(per) }}</h2>
+  <p>Cada archivo es una copia de la plantilla maestra, llenada sin tocar su estructura. La plantilla original no se modifica.</p></div></div>
+
+{% if not plantilla %}
+<div class="note bad" style="margin-bottom:16px">{{ icon('alert') }}<div><b>Falta la plantilla maestra SAP.</b>
+  {% if u.rol=='ADMIN' %}<a href="/admin/plantilla">Súbela aquí</a> (una sola vez).{% else %}Pídele al administrador nacional que la cargue.{% endif %}</div></div>
+{% else %}
+<div class="note ok" style="margin-bottom:16px">{{ icon('lock') }}<div><b>Plantilla maestra:</b> {{ plantilla.nombre }} · guardada en la base el {{ fecha(plantilla.creado, False) }} · sello <span class="mono">{{ plantilla.sha256[:10] }}</span></div></div>
+{% endif %}
+
+<div class="card"><div class="hd"><h2>Por sede</h2>
+  <label class="small muted" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="reemitir"> Incluir las ya enviadas (regenerar)</label></div>
+<div class="bd flush tbl-wrap"><table class="t"><thead><tr><th>Sede</th><th>QR listas</th><th>Tarjetas</th><th>Aún no incluidas</th><th class="r">Acciones</th></tr></thead><tbody>
+{% for r in filas %}<tr>
+<td><b>{{ r.sede.nombre }}</b><div class="muted small">{{ r.enviados }} ya enviadas</div></td>
+<td>{% if r.qr_n %}<b class="num">{{ r.qr_n }}</b> · Bs {{ bs(r.qr_amt) }}<div class="muted small">{{ r.partes_qr }} archivo{{ 's' if r.partes_qr>1 }}</div>{% else %}<span class="muted">Nada pendiente</span>{% endif %}</td>
+<td>{% if r.tj_n %}<b class="num">{{ r.tj_n }}</b> · Bs {{ bs(r.tj_amt) }}{% else %}<span class="muted">Nada pendiente</span>{% endif %}</td>
+<td>{% if r.revisar %}<span class="chip warn">{{ r.revisar }} por revisar</span> {% endif %}{% if r.sin %}<span class="chip bad">{{ r.sin }} sin match</span> {% endif %}{% if r.pend %}<span class="chip wait">{{ r.pend }} esperando banco</span>{% endif %}{% if not (r.revisar or r.sin or r.pend) %}<span class="muted">—</span>{% endif %}</td>
+<td class="r nowrap">
+{% if not r.completa %}<span class="chip bad" title="Completa los datos SAP de la sede en Administración">Faltan datos SAP</span>
+{% elif not solo_lectura %}<button class="btn sm primary gen" data-tipo="QR" data-sede="{{ r.sede.id }}">{{ icon('file','sm') }}Generar QR</button>
+<button class="btn sm gen" data-tipo="TARJETAS" data-sede="{{ r.sede.id }}">Tarjetas</button>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5"><div class="empty"><b>Sin sedes en el ámbito</b></div></td></tr>{% endfor %}
+</tbody></table></div></div>
+
+{% if u.rol == 'ADMIN' %}
+<div class="card" style="margin-top:16px"><div class="hd"><h2>Abonos ATC nacionales</h2></div><div class="bd" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+  <div><div class="muted small">Listos (conciliados con BNB y 100% asignados a sede)</div><div style="font-size:24px;font-weight:700" class="num">{{ atc_listas }} <span class="muted small" style="font-weight:500">días · Bs {{ bs(atc_amt) }}</span></div></div>
+  {% if atc_bloq %}<div class="note warn" style="flex:1;min-width:260px">{{ icon('alert') }}<div><b>{{ atc_bloq }} días bloqueados:</b> tienen transacciones sin sede. Asígnalas en <a href="/tarjetas">Tarjetas</a>.</div></div>{% endif %}
+  <div class="grow" style="flex:1"></div>
+  <button class="btn primary gen" data-tipo="ATC" {{ 'disabled' if not atc_listas }}>{{ icon('file','sm') }}Generar asiento ATC</button></div></div>
+{% endif %}
+
+<div class="card" style="margin-top:16px"><div class="hd"><h2>Archivos generados</h2></div><div class="bd flush tbl-wrap">
+{% if historial %}<table class="t"><thead><tr><th>Archivo</th><th>Tipo</th><th class="r">Posiciones</th><th class="r">Debe = Haber</th><th>Generado</th><th></th></tr></thead><tbody>
+{% for a in historial %}<tr><td><b>{{ a.nombre }}</b></td><td><span class="chip info plain">{{ a.tipo }}</span></td><td class="r num">{{ a.posiciones }}</td>
+<td class="r num">{{ bs(a.total_debe_cent) }}</td><td class="muted nowrap">{{ fecha(a.creado) }}</td>
+<td class="r"><a class="btn sm" href="/asientos/{{ a.id }}/descargar">{{ icon('download','sm') }}Descargar</a></td></tr>{% endfor %}
+</tbody></table>{% else %}<div class="empty"><b>Aún no generaste archivos este período</b></div>{% endif %}</div></div>
+{% endblock %}
+{% block scripts %}<script>QV.initAsientos("{{ per }}");</script>{% endblock %}

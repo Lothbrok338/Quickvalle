@@ -1,0 +1,10 @@
+<div class="tabs">
+  <a href="/admin/sedes" class="{{ 'on' if seccion=='sedes' }}">Sedes</a>
+  <a href="/admin/usuarios" class="{{ 'on' if seccion=='usuarios' }}">Usuarios</a>
+  <a href="/admin/plantilla" class="{{ 'on' if seccion=='plantilla' }}">Plantilla SAP</a>
+  <a href="/admin/parametros" class="{{ 'on' if seccion=='parametros' }}">Parámetros</a>
+  <a href="/admin/accesos" class="{{ 'on' if seccion=='accesos' }}">Accesos</a>
+  <a href="/admin/auditoria" class="{{ 'on' if seccion=='auditoria' }}">Auditoría</a>
+</div>
+{% if ok %}<div class="note ok" style="margin-bottom:14px">{{ icon('check') }}<div>Guardado.{% if err %} {{ err }}{% endif %}</div></div>
+{% elif err %}<div class="note bad" style="margin-bottom:14px">{{ icon('alert') }}<div>{{ err }}</div></div>{% endif %}

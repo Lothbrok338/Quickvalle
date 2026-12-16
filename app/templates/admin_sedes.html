@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Sedes{% endblock %}
+{% block h1 %}Administración{% endblock %}
+{% block page %}
+{% set seccion='sedes' %}{% include "_admin_tabs.html" %}
+<div class="grid" style="grid-template-columns:minmax(0,320px) minmax(0,1fr);align-items:start">
+  <div class="card"><div class="hd"><h2>Sedes</h2><a class="btn sm" href="/admin/sedes?editar=0">{{ icon('plus','sm') }}Nueva</a></div>
+    <div class="bd flush">{% for s in todas %}<a class="rv-item {{ 'on' if sel and sel.id==s.id }}" href="/admin/sedes?editar={{ s.id }}">
+      <div><div class="t1">{{ s.nombre }}</div><div class="t2">{{ s.codigo }} · Caja {{ s.caja or '—' }}</div></div>{% if not s.activa %}<span class="chip plain" style="margin-left:auto">Inactiva</span>{% endif %}</a>
+    {% else %}<div class="empty">Sin sedes</div>{% endfor %}</div></div>
+  <div>
+  {% if sel or nueva %}
+  <form class="card" method="post" action="/admin/sedes">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ sel.id if sel else 0 }}">
+    <div class="hd"><h2>{{ sel.nombre if sel else 'Nueva sede' }}</h2><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activa" {{ 'checked' if (sel.activa if sel else True) }}> Activa</label></div>
+    <div class="bd">
+      <h3 style="margin-bottom:10px">Identificación</h3>
+      <div class="form-grid">
+        <div><label class="lbl">Código (ej. CBBA)</label><input class="field" style="width:100%" name="codigo" value="{{ sel.codigo if sel else '' }}" required maxlength="10"></div>
+        <div><label class="lbl">Nombre</label><input class="field" style="width:100%" name="nombre" value="{{ sel.nombre if sel else '' }}" required></div>
+        <div><label class="lbl">Texto tras «SEDE» en el SIU</label><input class="field" style="width:100%" name="siu_nombre" value="{{ sel.siu_nombre if sel else '' }}" placeholder="COCHABAMBA"></div>
+        <div><label class="lbl">Caja SIU</label><input class="field" style="width:100%" name="caja" value="{{ sel.caja if sel else '' }}" placeholder="SFC151"></div>
+        <div class="full"><label class="lbl">Nombres de ciudad en «Cd. Confirmación» del BCP (separados por coma)</label>
+          <input class="field" style="width:100%" name="ciudades" value="{{ cfg.ciudades|join(', ') }}" placeholder="COCHABAMBA, CBBA">
+          <div class="muted small" style="margin-top:4px">Un abono con otra ciudad pasa a revisión. Déjalo vacío si no estás seguro.</div></div>
+      </div>
+      <h3 style="margin:22px 0 10px">Datos para los asientos SAP</h3>
+      <div class="form-grid">
+        {% for k,l in [('sociedad','Sociedad'),('tipo_doc','Tipo de documento'),('moneda','Moneda'),('centro_beneficio','Centro de beneficio'),('cuenta_qr','Cuenta QR (banco BCP)'),('cuenta_tarjeta','Cuenta tarjeta (transitoria)'),('cuenta_caja','Cuenta contrapartida (caja)'),('glosa_caja','Glosa de la contrapartida'),('asig_caja','Asignación contrapartida'),('texto_cab_qr','Texto cabecera QR'),('ref_qr','Referencia QR'),('texto_cab_tarj','Texto cabecera tarjetas'),('ref_tarj','Referencia tarjetas'),('asig_tarjeta','Asignación tarjeta (sede)'),('asig_atc','Asignación abono ATC (sede)'),('max_debes','Máx. líneas DEBE por asiento')] %}
+        <div><label class="lbl">{{ l }}</label><input class="field" style="width:100%" name="{{ k }}" value="{{ cfg[k] }}"></div>{% endfor %}
+      </div>
+      <div class="note warn" style="margin-top:16px">{{ icon('alert') }}<div><b>Revisa:</b> en el proceso actual la asignación de tarjeta es <span class="mono">UNID-CBBA</span> y la del abono ATC es <span class="mono">UNI-CBBA</span>. Si SAP compensa por asignación, ambas deberían ser iguales. Confírmalo antes del primer cierre.</div></div>
+      <div style="margin-top:18px;display:flex;gap:10px"><button class="btn primary">Guardar sede</button></div>
+    </div>
+  </form>
+  {% else %}<div class="card"><div class="empty"><b>Elige una sede o crea una nueva</b>Cada sede tiene sus cuentas, centro de beneficio y asignaciones.</div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

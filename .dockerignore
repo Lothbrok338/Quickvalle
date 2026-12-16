@@ -1,0 +1,10 @@
+.git
+tests
+data
+salidas
+referencia
+run_dic.py
+__pycache__
+*.pyc
+.env
+.venv
