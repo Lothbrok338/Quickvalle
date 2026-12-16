@@ -10,7 +10,7 @@
 </div>
 
 {% if not cola %}
-<div class="card"><div class="empty"><b>{{ 'Nada por revisar 🎉' if tab=='revisar' else ('No hay facturas sin match' if tab=='sin_match' else 'No hay facturas esperando al banco') }}</b>
+<div class="card"><div class="empty"><b>{{ 'Nada por revisar 🎉' if tab=='revisar' else ('No hay facturas sin match' if tab=='sin_match' else ('No hay facturas esperando al banco' if tab=='pendientes' else 'Aún no decidiste nada a mano')) }}</b>
   {% if tab=='pendientes' %}Cuando cargues un extracto que no cubra alguna fecha, esas facturas aparecerán aquí.{% else %}Todo lo de este período está resuelto.{% endif %}</div></div>
 {% else %}
 <div class="rv">
@@ -28,7 +28,7 @@
   </div>
   <div id="detalle">{% include "_detalle.html" %}</div>
 </div>
-<p class="muted small" style="margin-top:14px"><span class="kbd">↑</span> <span class="kbd">↓</span> navegar · <span class="kbd">Enter</span> confirmar el seleccionado · <span class="kbd">E</span> excluir</p>
+<p class="muted small" style="margin-top:14px"><span class="kbd">↑</span> <span class="kbd">↓</span> navegar · <span class="kbd">Enter</span> confirmar el seleccionado · <span class="kbd">E</span> pasar a seguimiento</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}<script>QV.initRevisar();</script>{% endblock %}

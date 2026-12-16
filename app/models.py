@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from sqlalchemy import (JSON, false, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary,
+from sqlalchemy import (JSON, false, BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary,
                         String, Text, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -97,6 +97,7 @@ class Movimiento(Base):
     codigo: Mapped[str] = mapped_column(String(40), default="")
     es_qr: Mapped[bool] = mapped_column(Boolean, default=False)
     huella: Mapped[str] = mapped_column(String(40), unique=True)
+    extra: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)   # tipo, sucursal, usuario, saldo…
     archivo_id: Mapped[int | None] = mapped_column(ForeignKey("archivos.id"), nullable=True)
 
 
@@ -138,6 +139,43 @@ class Factura(Base):
     sede: Mapped[Sede] = relationship()
     mov: Mapped[Movimiento | None] = relationship(foreign_keys=[mov_id])
     mov_propuesto: Mapped[Movimiento | None] = relationship(foreign_keys=[mov_propuesto_id])
+
+
+MOTIVOS_SEGUIMIENTO = {
+    "CONTACTAR_ESTUDIANTE": "Contactar al estudiante",
+    "ANULAR_FACTURA": "Anular la factura en SIU",
+    "OTRO_BANCO": "Verificar pago por otro banco",
+    "OTRO": "Otro",
+}
+RESOLUCIONES_SEGUIMIENTO = {
+    "PAGO_ENCONTRADO": "Apareció el pago (vuelve al cruce)",
+    "COBRADO_OTRO_MEDIO": "Cobrado por otro medio",
+    "FACTURA_ANULADA": "Factura anulada",
+    "REABIERTA": "Decisión deshecha",
+    "OTRO": "Otro",
+}
+
+
+class Seguimiento(Base):
+    """Seguimiento de una factura sacada del cruce: no se pierde de vista hasta que se resuelve."""
+    __tablename__ = "seguimientos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    factura_id: Mapped[int] = mapped_column(ForeignKey("facturas.id"), index=True)
+    sede_id: Mapped[int] = mapped_column(ForeignKey("sedes.id"), index=True)
+    motivo: Mapped[str] = mapped_column(String(24), default="OTRO")
+    estado: Mapped[str] = mapped_column(String(10), default="ABIERTO", index=True)   # ABIERTO | RESUELTO
+    nota: Mapped[str] = mapped_column(String(300), default="")
+    vence: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+    creado_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    creado: Mapped[dt.datetime] = mapped_column(DateTime, default=ahora)
+    resuelto_por: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), nullable=True)
+    resuelto_en: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    resolucion: Mapped[str] = mapped_column(String(24), default="")
+    nota_resolucion: Mapped[str] = mapped_column(String(300), default="")
+    bitacora: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)   # [{ts, usuario, texto}]
+    factura: Mapped[Factura] = relationship()
+    autor: Mapped[Usuario | None] = relationship(foreign_keys=[creado_por])
+    sede: Mapped[Sede] = relationship()
 
 
 class AtcTrx(Base):

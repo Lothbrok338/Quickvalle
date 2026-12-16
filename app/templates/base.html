@@ -19,6 +19,7 @@
       <a href="/cargar" class="{{ 'on' if nav=='cargar' }}">{{ icon('upload') }}Cargar archivos</a>
       <a href="/revisar" class="{{ 'on' if nav=='revisar' }}">{{ icon('review') }}Revisar{% if badge_revisar %}<span class="badge warn">{{ badge_revisar }}</span>{% endif %}</a>
       <a href="/conciliacion" class="{{ 'on' if nav=='conciliacion' }}">{{ icon('list') }}Conciliación</a>
+      <a href="/seguimiento" class="{{ 'on' if nav=='seguimiento' }}">{{ icon('history') }}Seguimiento{% if seg.abiertos %}<span class="badge {{ 'bad' if seg.vencidos else 'soft' }}">{{ seg.abiertos }}</span>{% endif %}</a>
       <a href="/tarjetas" class="{{ 'on' if nav=='tarjetas' }}">{{ icon('card') }}Tarjetas</a>
       <a href="/asientos" class="{{ 'on' if nav=='asientos' }}">{{ icon('file') }}Asientos SAP</a>
       {% if u.rol == 'ADMIN' %}
@@ -28,7 +29,7 @@
     </nav>
     <div class="foot">
       <div class="who"><div class="avatar">{{ iniciales(u.nombre) }}</div>
-        <div><b>{{ u.nombre }}</b><span>{{ {'ADMIN':'Administrador nacional','CONTADOR':'Contador','LECTOR':'Solo lectura'}[u.rol] }}{% if u.sede %} · {{ u.sede.codigo }}{% endif %}</span></div></div>
+        <div><b>{{ u.nombre }}</b><span>{{ {'ADMIN':'Administrador nacional','CONTADOR':'Encargado de ingresos','LECTOR':'Solo lectura'}[u.rol] }}{% if u.sede %} · {{ u.sede.codigo }}{% endif %}</span></div></div>
       <a class="btn ghost sm" href="/cuenta" style="width:100%;justify-content:flex-start">{{ icon('lock','sm') }}Mi cuenta</a>
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}">
         <button class="btn ghost sm" style="width:100%;justify-content:flex-start">{{ icon('logout','sm') }}Cerrar sesión</button></form>
@@ -50,6 +51,7 @@
       </select>
       <button class="btn icon ghost" id="theme" aria-label="Cambiar tema" title="Cambiar tema">{{ icon('moon') }}</button>
     </header>
+    {% if request.session.get('vista_sede') %}<div class="vista-banner">{{ icon('lock','sm') }}<span>Estás viendo la app como <b>{{ u.nombre }}</b> · <b>solo lectura</b></span><a class="btn sm" href="/vista/salir">Salir de esta vista</a></div>{% endif %}
     <div class="page">{% block page %}{% endblock %}</div>
   </main>
 </div>

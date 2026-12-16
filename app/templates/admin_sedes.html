@@ -12,7 +12,7 @@
   {% if sel or nueva %}
   <form class="card" method="post" action="/admin/sedes">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ sel.id if sel else 0 }}">
-    <div class="hd"><h2>{{ sel.nombre if sel else 'Nueva sede' }}</h2><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activa" {{ 'checked' if (sel.activa if sel else True) }}> Activa</label></div>
+    <div class="hd"><h2>{{ sel.nombre if sel else 'Nueva sede' }}</h2>{% if sel %}<a class="btn sm" href="/vista/{{ sel.id }}">{{ icon('search','sm') }}Ver como encargado de ingresos</a>{% endif %}<label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activa" {{ 'checked' if (sel.activa if sel else True) }}> Activa</label></div>
     <div class="bd">
       <h3 style="margin-bottom:10px">Identificación</h3>
       <div class="form-grid">

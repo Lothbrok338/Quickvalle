@@ -1,9 +1,10 @@
 {% if f %}
+{% set decidida = f.estado in ('MANUAL','EXCLUIDO') %}
 <div class="card" data-fid="{{ f.id }}" id="det">
   <div class="inv">
     <div><div class="muted small" style="font-weight:600;margin-bottom:6px">F-{{ f.nro_factura }} · {{ f.sede.nombre }}</div>
       <div class="amount"><small>Bs</small>{{ bs(f.monto_cent) }}</div></div>
-    <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">{{ chip(f.estado) }}{% if f.confianza is not none %}{{ conf(f.confianza) }}{% endif %}</div>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">{{ chip(f.estado) }}{% if f.confianza is not none and not decidida %}{{ conf(f.confianza) }}{% endif %}</div>
   </div>
   <div class="kv">
     <div><div class="k">Estudiante</div><div class="v">{{ f.estudiante|title }}</div></div>
@@ -16,11 +17,19 @@
   <div style="padding:0 22px 18px"><div class="note" style="background:var(--wait-soft);border-color:transparent;color:var(--wait-ink)">{{ icon('clock') }}
     <div><b>Esperando el extracto del banco.</b> El BCP cargado llega hasta <b>{{ fecha(bcp_max) if bcp_max else '—' }}</b>; esta factura es posterior.
     Cuando cargues el siguiente extracto se concilia sola.</div></div></div>
+  {% elif f.estado == 'MANUAL' %}
+  <div style="padding:0 22px 18px"><div class="note ok">{{ icon('check') }}<div><b>Confirmada a mano</b> por {{ decisor.nombre if decisor else '—' }} el {{ fecha(f.decidido_en) }}.
+    {% if f.asiento_id %}Ya fue enviada a SAP: no se puede deshacer.{% else %}Si te equivocaste, usa «Deshacer» y vuelve al cruce.{% endif %}</div></div></div>
+  {% elif f.estado == 'EXCLUIDO' %}
+  <div style="padding:0 22px 18px"><div class="note" style="background:var(--wait-soft);border-color:transparent;color:var(--wait-ink)">{{ icon('history') }}<div>
+    <b>En seguimiento</b> por {{ decisor.nombre if decisor else '—' }} · {{ fecha(f.decidido_en) }}.
+    {% if seg %}<br><b>{{ MOTIVOS[seg.motivo] }}</b> · plazo {{ fecha(seg.vence, False) }}{% if seg.vence < hoy %} <span class="chip bad">vencido</span>{% endif %}<br><span style="opacity:.9">{{ seg.nota }}</span>
+    <br><a href="/seguimiento">Abrir el seguimiento →</a>{% endif %}</div></div></div>
   {% elif f.motivo %}
   <div style="padding:0 22px 18px"><div class="note warn">{{ icon('info') }}<div>{{ f.motivo }}</div></div></div>
   {% endif %}
 
-  {% if eje %}
+  {% if eje and not decidida %}
   <div class="muted small" style="padding:0 22px;font-weight:600">Cuándo abonó el banco respecto a la factura</div>
   <div class="axis" aria-hidden="true">
     <div class="line"></div><div class="zone" style="left:{{ eje.zona[0] }}%;width:{{ eje.zona[1]-eje.zona[0] }}%"></div>
@@ -30,37 +39,59 @@
   </div>
   {% endif %}
 
-  {% if f.estado != 'PENDIENTE_BANCO' %}
+  {% if f.estado not in ('PENDIENTE_BANCO','EXCLUIDO') %}
   <div style="border-top:1px solid var(--line);margin-top:14px">
-    <div style="padding:14px 18px 6px" class="muted small"><b>Movimientos BCP con el mismo monto</b> (±36 horas)</div>
+    <div style="padding:14px 18px 6px" class="muted small"><b>{{ 'Movimiento del banco elegido' if f.estado == 'MANUAL' else 'Movimientos BCP con el mismo monto' }}</b>{% if f.estado != 'MANUAL' %} (±36 horas){% endif %}</div>
     {% if cands %}
     <div id="cands">
-    {% for c in cands %}
+    {% for c in cands %}{% set x = c.extra %}
       <label class="cand {{ 'off' if not c.libre }} {{ 'sel' if c.propuesto }}">
-        <input type="radio" name="mov" value="{{ c.id }}" {{ 'checked' if c.propuesto }} {{ 'disabled' if not c.libre or not puede }}>
-        <div><div class="g">Operación {{ c.nro_oper }} · <span style="font-weight:500">{{ c.glosa or '—' }}</span>
-            {% if c.propuesto %}<span class="chip info plain" style="margin-left:6px">{{ 'Más cercano' if f.estado == 'SIN_MATCH' else 'Propuesto' }}</span>{% endif %}
+        <input type="radio" name="mov" value="{{ c.id }}" {{ 'checked' if c.propuesto }} {{ 'disabled' if not c.libre or not puede or decidida }}>
+        <div style="min-width:0"><div class="g">Operación {{ c.nro_oper }} · <span style="font-weight:500">{{ c.glosa or '—' }}</span>
+            {% if c.propuesto %}<span class="chip info plain" style="margin-left:6px">{{ 'Elegido' if f.estado == 'MANUAL' else ('Más cercano' if f.estado == 'SIN_MATCH' else 'Propuesto') }}</span>{% endif %}
             {% if c.ciudad %}<span class="chip warn plain" style="margin-left:6px">{{ c.ciudad|title }}</span>{% endif %}
             {% if not c.es_qr %}<span class="chip plain" style="margin-left:6px">sin «QR» en glosa</span>{% endif %}</div>
-          <div class="m num">{{ fecha(c.fecha_hora) }}{% if c.usado_por %} · <span style="color:var(--bad-ink)">ya usado por {{ c.usado_por }}</span>{% endif %}</div></div>
+          <div class="m num">{{ fecha(c.fecha_hora) }}{% if c.usado_por %} · <span style="color:var(--bad-ink)">ya usado por {{ c.usado_por }}</span>{% endif %}</div>
+          <div class="bank">
+            <span><i>Monto</i>Bs {{ bs(c.monto_cent) }}</span>
+            {% if x.get('tipo') %}<span><i>Tipo</i>{{ x.tipo }}</span>{% endif %}
+            {% if x.get('sucursal') %}<span><i>Suc. / Age.</i>{{ x.sucursal }}</span>{% endif %}
+            {% if x.get('usuario') %}<span><i>Usuario</i>{{ x.usuario }}</span>{% endif %}
+            {% if x.get('ciudad_txt') %}<span><i>Cd. confirmación</i>{{ x.ciudad_txt }}</span>{% endif %}
+            {% if x.get('saldo') is not none and x.get('saldo') != '' %}<span><i>Saldo</i>Bs {{ bs(x.saldo) }}</span>{% endif %}
+          </div></div>
         <div class="delta" style="text-align:right">{{ delta(c.dif_signed) }}<div class="muted tiny" style="font-weight:500">{{ 'banco después' if c.dif_signed>0 else ('banco antes' if c.dif_signed<0 else 'mismo segundo') }}</div></div>
       </label>
     {% endfor %}
     </div>
     {% else %}
-    <div class="empty" style="padding:26px"><b>No hay ningún movimiento BCP con este monto cerca</b>El abono puede haberse hecho por otro banco o con otro monto. Puedes excluirla con una justificación.</div>
+    <div class="empty" style="padding:26px"><b>No hay ningún movimiento BCP con este monto cerca</b>El abono puede haberse hecho por otro banco o con otro monto. Puedes pasarla a seguimiento para contactar al estudiante o anular la factura.</div>
     {% endif %}
   </div>
   {% endif %}
 
   {% if puede %}
   <div class="actions">
-    {% if f.estado != 'PENDIENTE_BANCO' and cands %}<button class="btn primary" id="btn-confirmar">{{ icon('check','sm') }}Confirmar movimiento <span class="kbd" style="margin-left:4px">Enter</span></button>{% endif %}
-    <button class="btn danger" id="btn-excluir-abrir">{{ icon('x','sm') }}Excluir del cruce <span class="kbd" style="margin-left:4px">E</span></button>
-    <div id="excluir-box" style="display:none;flex:1;min-width:260px;gap:8px">
-      <input class="field" id="nota" placeholder="Justificación (obligatoria)" style="flex:1;width:100%">
-      <button class="btn danger" id="btn-excluir">Excluir</button></div>
+    {% if decidida %}
+      <button class="btn primary" id="btn-deshacer">{{ icon('history','sm') }}Deshacer {{ 'confirmación' if f.estado=='MANUAL' else 'seguimiento' }}</button>
+      <span class="muted small">Vuelve al cruce y el sistema la evalúa de nuevo.</span>
+    {% else %}
+      {% if f.estado != 'PENDIENTE_BANCO' and cands %}<button class="btn primary" id="btn-confirmar">{{ icon('check','sm') }}Confirmar movimiento <span class="kbd" style="margin-left:4px">Enter</span></button>{% endif %}
+      <button class="btn" id="btn-excluir-abrir">{{ icon('history','sm') }}Pasar a seguimiento <span class="kbd" style="margin-left:4px">E</span></button>
+    {% endif %}
   </div>
-  {% elif not puede %}<div class="actions"><span class="muted small">{{ 'Ya fue enviada a SAP: no se puede modificar.' if f.asiento_id else 'Solo lectura.' }}</span></div>{% endif %}
+  {% if not decidida %}
+  <div id="excluir-box" style="display:none;padding:16px 18px;border-top:1px solid var(--line)">
+    <div class="note info" style="margin-bottom:12px">{{ icon('info') }}<div>La factura sale del cruce <b>pero no se pierde</b>: queda en <a href="/seguimiento">Seguimiento</a> con plazo hasta que la resuelvas.</div></div>
+    <div class="form-grid">
+      <div><label class="lbl">¿Qué vas a hacer?</label><select class="field" id="seg-motivo" style="width:100%">
+        {% for k,l in MOTIVOS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+      <div><label class="lbl">Plazo (días)</label><input class="field" id="seg-dias" type="number" min="0" max="90" value="3" style="width:100%"></div>
+      <div class="full"><label class="lbl">Nota (obligatoria)</label><input class="field" id="nota" placeholder="Ej.: se llamó al estudiante, dice que pagó por QR de otro banco" style="width:100%"></div>
+    </div>
+    <div style="margin-top:12px"><button class="btn primary" id="btn-excluir">Guardar seguimiento</button></div>
+  </div>
+  {% endif %}
+  {% else %}<div class="actions"><span class="muted small">{{ 'Ya fue enviada a SAP: no se puede modificar.' if f.asiento_id else 'Solo lectura.' }}</span></div>{% endif %}
 </div>
 {% endif %}

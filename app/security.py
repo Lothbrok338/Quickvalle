@@ -42,6 +42,8 @@ def csrf_token(request: Request) -> str:
 async def verificar_csrf(request: Request) -> None:
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
+    if request.session.get("vista_sede") and request.url.path != "/logout":
+        raise HTTPException(403, "Estás en la vista de una sede (solo lectura). Sal de ella para hacer cambios.")
     esperado = request.session.get("csrf")
     recibido = request.headers.get("x-csrf-token")
     if not recibido:
@@ -81,6 +83,16 @@ def usuario_actual(request: Request, db: Session = Depends(get_db)) -> m.Usuario
         db.commit()
     if u.debe_cambiar_clave and request.url.path not in ("/cuenta", "/logout"):
         raise CambioClave()
+    sid = request.session.get("vista_sede")
+    if sid and u.rol == "ADMIN":
+        # El administrador mira la app tal como la ve el encargado de esa sede. Es un usuario virtual
+        # (no existe en la base) y todo lo que escribe queda bloqueado en verificar_csrf.
+        sede = db.get(m.Sede, sid)
+        if sede is not None:
+            virtual = m.Usuario(id=u.id, email=u.email, nombre=f"Encargado de ingresos · {sede.nombre}", rol="CONTADOR",
+                                sede_id=sede.id, activo=True, pass_hash="", debe_cambiar_clave=False)
+            virtual.sede = sede
+            return virtual
     return u
 
 

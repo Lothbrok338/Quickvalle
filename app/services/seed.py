@@ -24,6 +24,16 @@ CBBA_CFG = {
 }
 
 
+# Las otras sedes se crean solo con su identidad. Cuentas, centro de beneficio, caja y asignaciones
+# los completa el administrador (Administración → Sedes); hasta entonces no se generan sus asientos SAP.
+SEDES_BASE = [
+    ("LPZ", "La Paz", "LA PAZ", ["LA PAZ"]),
+    ("SCZ", "Santa Cruz", "SANTA CRUZ", ["SANTA CRUZ"]),
+    ("SUC", "Sucre", "SUCRE", []),
+    ("TRI", "Trinidad", "TRINIDAD", []),
+]
+
+
 def _migrar() -> None:
     """Aplica las migraciones de Alembic (producción/desarrollo). Los tests crean las tablas directo."""
     if settings.entorno == "test":
@@ -43,6 +53,9 @@ def inicializar() -> None:
     with SessionLocal() as db:
         if not db.scalar(select(m.Sede).where(m.Sede.codigo == "CBBA")):
             db.add(m.Sede(codigo="CBBA", nombre="Cochabamba", siu_nombre="COCHABAMBA", caja="SFC151", config=CBBA_CFG))
+        for codigo, nombre, siu, ciudades in SEDES_BASE:
+            if not db.scalar(select(m.Sede).where(m.Sede.codigo == codigo)):
+                db.add(m.Sede(codigo=codigo, nombre=nombre, siu_nombre=siu, caja="", config={"ciudades": ciudades}))
         admin = db.scalar(select(m.Usuario).where(m.Usuario.email == settings.admin_email.lower()))
         if admin is None:
             pw = settings.admin_password
@@ -66,3 +79,7 @@ def inicializar() -> None:
                 if admin:
                     asientos.guardar_plantilla(db, admin, f.name, f.read_bytes())
         db.commit()
+        if settings.entorno != "test":
+            from . import reconcile
+            reconcile.ejecutar(db)        # refresca textos y estados de lo abierto (idempotente)
+            db.commit()

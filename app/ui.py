@@ -72,17 +72,28 @@ def corta(v: dt.datetime | None) -> str:
     return "—" if v is None else v.strftime("%d/%m %H:%M")
 
 
+def duracion(seg: float | None) -> str:
+    """'45 s', '16 min', '2 h 15 min', '7 días 3 h' (sin signo)."""
+    if seg is None:
+        return "—"
+    from quickvalle_core.engine import humaniza
+    return humaniza(seg)
+
+
 def delta(seg: float | None) -> str:
+    """Diferencia con signo, en la unidad que se lea mejor."""
     if seg is None:
         return "—"
     s = round(seg)
-    return f"{'+' if s > 0 else ''}{s} s" if abs(s) < 600 else f"{s/60:+.0f} min"
+    if s == 0:
+        return "0 s"
+    return ("+" if s > 0 else "−") + duracion(abs(s))
 
 
 ESTADOS = {
     m.SEGURO: ("Seguro", "ok"), m.PROBABLE: ("Probable", "info"), m.MANUAL: ("Confirmado", "ok"),
     m.REVISAR: ("Por revisar", "warn"), m.SIN_MATCH: ("Sin match", "bad"), m.PENDIENTE_BANCO: ("Esperando banco", "wait"),
-    m.EXCLUIDO: ("Excluido", ""), m.ANULADA: ("Anulada", ""), m.NO_QR: ("Tarjeta", ""),
+    m.EXCLUIDO: ("En seguimiento", "wait"), m.ANULADA: ("Anulada", ""), m.NO_QR: ("Tarjeta", ""),
     "CONCILIADA": ("Conciliada", "ok"), "PENDIENTE_BNB": ("Esperando BNB", "wait"), "SIN_ABONO": ("Sin abono", "bad"),
 }
 
@@ -104,6 +115,6 @@ def iniciales(nombre: str) -> str:
     return (p[0][0] + (p[1][0] if len(p) > 1 else "")).upper() if p else "?"
 
 
-templates.env.globals.update(icon=icon, bs=bs, fecha=fecha, hora=hora, corta=corta, delta=delta, chip=chip,
+templates.env.globals.update(icon=icon, bs=bs, duracion=duracion, fecha=fecha, hora=hora, corta=corta, delta=delta, chip=chip,
                              conf=conf, iniciales=iniciales, ESTADOS=ESTADOS)
 templates.env.filters.update(bs=bs, fecha=fecha, hora=hora, corta=corta, delta=delta, chip=chip, conf=conf)

@@ -64,6 +64,22 @@ class Resultado:
     cercano_delta: float | None = None
 
 
+def humaniza(seg: float) -> str:
+    """Segundos → '45 s', '16 min', '2 h 15 min', '7 días 3 h'."""
+    s = int(round(abs(seg)))
+    if s < 120:
+        return f"{s} s"
+    if s < 600:
+        return f"{s // 60} min" + (f" {s % 60} s" if s % 60 else "")
+    if s < 3600:
+        return f"{s // 60} min"
+    if s < 86400:
+        h, mi = divmod(s // 60, 60)
+        return f"{h} h" + (f" {mi} min" if mi else "")
+    d, h = divmod(s // 3600, 24)
+    return f"{d} día{'s' if d != 1 else ''}" + (f" {h} h" if h else "")
+
+
 def _clasificar(delta: float, u: Umbrales) -> str:
     if delta <= u.seguro_seg:
         return SEGURO
@@ -130,8 +146,8 @@ def _grupo(grupo: list[Inv], cand: list[Mov], u: Umbrales) -> dict[int, Resultad
             if en_ventana:
                 motivo = "El movimiento más cercano ya fue asignado a otra factura"
             else:
-                motivo = (f"Ningún movimiento a menos de {u.revisar_seg:g} s; el más cercano con ese monto "
-                          f"está a {deltas[r, cercano]:.0f} s")
+                motivo = (f"Ningún movimiento a menos de {humaniza(u.revisar_seg)}; el más cercano con ese monto "
+                          f"está a {humaniza(deltas[r, cercano])}")
             res[inv.id] = Resultado(inv.id, SIN_MATCH, candidatos=len(en_ventana), segundo_delta=segundo,
                                     motivo=motivo, cercano_id=cand[cercano].id,
                                     cercano_delta=round(float(deltas[r, cercano]), 3))

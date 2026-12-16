@@ -139,6 +139,7 @@ class FilaBanco:
     codigo: str
     huella: str
     es_qr: bool
+    extra: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -226,6 +227,8 @@ def parse_bcp(data: bytes, nombre: str) -> list[FilaBanco]:
         cols = mapear_columnas(filas[f], COLUMNAS_BCP)
         if not all(c in cols for c in OBLIGATORIAS_BCP):
             continue
+        cab = {norm_texto(v): i for i, v in enumerate(filas[f]) if v is not None}
+        ex = lambda fila, k: _txt(fila[cab[k]]) if k in cab and cab[k] < len(fila) and fila[cab[k]] is not None else ""  # noqa: E731
         out: list[FilaBanco] = []
         for fila in filas[f + 1:]:
             crudo = {c: (fila[idx] if idx < len(fila) else None) for c, idx in cols.items()}
@@ -238,9 +241,12 @@ def parse_bcp(data: bytes, nombre: str) -> list[FilaBanco]:
             ts = redondear_a_segundo(dt.datetime.combine(fecha.date(), hora) if hora else fecha)
             glosa = _txt(crudo.get("Glosa"))
             oper = norm_id(crudo.get("Nro Oper"))
+            saldo = a_centavos(fila[cab["SALDO"]]) if "SALDO" in cab and cab["SALDO"] < len(fila) else None
+            extra = {k: v for k, v in {"tipo": ex(fila, "TIPO"), "sucursal": ex(fila, "SUC AGE"), "usuario": ex(fila, "USUARIO"),
+                                       "saldo": saldo, "ciudad_txt": _txt(crudo.get("Cd Confirmacion"))}.items() if v not in ("", None)}
             out.append(FilaBanco(BCP, ts, cents, oper, glosa, norm_texto(crudo.get("Cd Confirmacion")), "",
                                  _huella(BCP, ts, cents, oper, glosa),
-                                 _contiene_palabras(norm_texto(glosa), "QR")))
+                                 _contiene_palabras(norm_texto(glosa), "QR"), extra))
         _con_secuencia(out)
         return out
     raise ArchivoNoReconocido("No encontré la tabla del extracto BCP")
@@ -263,8 +269,11 @@ def parse_bnb(data: bytes, nombre: str) -> list[FilaBanco]:
             ts = dt.datetime.combine(fecha.date(), hora or dt.time(0, 0))
             codigo = _txt(g(fila, "CODIGO DE TRANSACCION"))
             desc = _txt(g(fila, "DESCRIPCION"))
+            saldo = a_centavos(g(fila, "SALDO"))
+            extra = {k: v for k, v in {"oficina": _txt(g(fila, "OFICINA")), "adicionales": _txt(g(fila, "ADICIONALES")),
+                                       "confirmacion": _txt(g(fila, "CONFIRMACION")), "saldo": saldo}.items() if v not in ("", None)}
             out.append(FilaBanco(BNB, ts, monto, norm_id(g(fila, "REFERENCIA")), desc, "", codigo,
-                                 _huella(BNB, ts, monto, codigo), False))
+                                 _huella(BNB, ts, monto, codigo), False, extra))
         _con_secuencia(out)
         return out
     raise ArchivoNoReconocido("No encontré la tabla del extracto BNB")

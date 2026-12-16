@@ -10,13 +10,14 @@
 <label class="drop" id="drop" for="file">
   <div class="big">{{ icon('upload','lg') }}</div>
   <b>Suelta aquí los archivos o haz clic para elegirlos</b>
-  <span>SIU (.xls / .xlsx){% if u.rol=='ADMIN' %} · BCP · BNB · ATC (.csv) · ATC clasificado{% endif %}</span>
+  <span>SIU (.xls / .xlsx) · BCP{% if u.rol=='ADMIN' %} · BNB · ATC (.csv) · ATC clasificado{% endif %}</span>
   <input id="file" type="file" multiple accept=".xls,.xlsx,.xlsm,.csv" class="sr">
 </label>
 {% if pendientes_totales %}
 <div class="note" style="margin-top:14px;background:var(--wait-soft);border-color:transparent;color:var(--wait-ink)">{{ icon('clock') }}
   <div><b>{{ pendientes_totales }} facturas esperan el extracto BCP.</b> Cuando cargues el siguiente extracto se concilian automáticamente; no tienes que hacer nada más.</div></div>
 {% endif %}
+<div id="exito" style="margin-top:16px;display:none"></div>
 <div class="card" id="resultados" style="margin-top:16px;display:none"><div class="hd"><h2>Resultado</h2></div><div id="lista"></div></div>
 {% endif %}
 

@@ -8,17 +8,19 @@
   <div class="seg">{% for k,l,_ in filtros %}<a class="{{ 'on' if filtro==k }}" href="/conciliacion?f={{ k }}&q={{ q|urlencode }}">{{ l }} <span class="badge soft">{{ cuentas[k] }}</span></a>{% endfor %}</div>
   <form class="search" method="get"><input type="hidden" name="f" value="{{ filtro }}">{{ icon('search','sm') }}<input class="field" name="q" value="{{ q }}" placeholder="Buscar…" aria-label="Buscar"></form>
 </div>
-<div class="card"><div class="bd flush tbl-wrap">
+<div class="card"><div class="bd flush">
 {% if filas %}
-<table class="t"><thead><tr>{% if hay_varias_sedes %}<th>Sede</th>{% endif %}<th>Factura</th><th>Fecha y hora</th><th>Estudiante</th><th class="r">Monto Bs</th><th>Estado</th><th>Operación BCP</th><th class="r">Δ banco</th><th>Confianza</th></tr></thead><tbody>
+<table class="t fit"><colgroup><col style="width:12%"><col style="width:10%"><col><col style="width:11%"><col style="width:14%"><col style="width:17%"><col style="width:8%"><col style="width:9%"></colgroup>
+<thead><tr><th>Factura</th><th>Fecha</th><th>Estudiante</th><th class="r">Monto Bs</th><th>Estado</th><th>Banco</th><th>Confianza</th><th></th></tr></thead><tbody>
 {% for f in filas %}{% set mv = f.mov or f.mov_propuesto %}
-<tr>{% if hay_varias_sedes %}<td><span class="chip plain">{{ f.sede.codigo }}</span></td>{% endif %}
-<td class="nowrap"><b>F-{{ f.nro_factura }}</b></td><td class="muted nowrap num">{{ fecha(f.fecha_hora) }}</td>
-<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ f.estudiante|title }}</td>
+<tr><td class="nowrap"><b>F-{{ f.nro_factura }}</b>{% if hay_varias_sedes %}<div class="tiny muted">{{ f.sede.codigo }}</div>{% endif %}</td>
+<td class="muted num small" title="{{ fecha(f.fecha_hora) }}">{{ f.fecha_hora.strftime('%d/%m') }}<div class="tiny">{{ f.fecha_hora.strftime('%H:%M:%S') }}</div></td>
+<td class="trunc" title="{{ f.estudiante|title }}">{{ f.estudiante|title }}</td>
 <td class="r num"><b>{{ bs(f.monto_cent) }}</b></td>
 <td>{{ chip(f.estado) }}{% if f.asiento_id %} <span class="chip plain" title="Enviada a SAP">{{ icon('file','sm') }}</span>{% endif %}</td>
-<td class="nowrap">{% if mv %}<span class="mono">{{ mv.nro_oper }}</span> <span class="muted small">{{ hora(mv.fecha_hora) }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-<td class="r num">{{ delta(f.dif_signed) }}</td><td>{{ conf(f.confianza) }}</td></tr>
+<td>{% if mv %}<span class="mono">{{ mv.nro_oper }}</span><div class="tiny muted num">{{ hora(mv.fecha_hora) }} · {{ delta(f.dif_signed) }}</div>{% else %}<span class="muted">—</span>{% endif %}</td>
+<td>{{ conf(f.confianza) }}</td>
+<td class="r">{% if f.estado in ('MANUAL','EXCLUIDO') and not f.asiento_id and not solo_lectura %}<button class="btn sm deshacer" data-fid="{{ f.id }}" title="Deshacer esta decisión y volver al cruce">Deshacer</button>{% endif %}</td></tr>
 {% endfor %}</tbody></table>
 <div class="pager"><span class="muted small">{{ total }} facturas · página {{ pag }} de {{ paginas }}</span>
   <span>{% if pag>1 %}<a class="btn sm" href="/conciliacion?f={{ filtro }}&q={{ q|urlencode }}&pag={{ pag-1 }}">Anterior</a>{% endif %}
@@ -26,3 +28,4 @@
 {% else %}<div class="empty"><b>Sin resultados</b>Prueba con otro filtro o carga el reporte SIU.</div>{% endif %}
 </div></div>
 {% endblock %}
+{% block scripts %}<script>QV.initDeshacer();</script>{% endblock %}

@@ -107,6 +107,7 @@ def candidatos(db: Session, f: m.Factura, ventana_h: int = 36) -> list[dict[str,
         out.append({
             "id": mv.id, "fecha_hora": mv.fecha_hora, "nro_oper": mv.nro_oper, "glosa": mv.glosa.strip(),
             "ciudad": mv.ciudad, "dif_seg": abs(d), "dif_signed": d, "es_qr": mv.es_qr,
+            "monto_cent": mv.monto_cent, "extra": mv.extra or {},
             "usado_por": (f"{sedes[usado.sede_id].codigo} · F-{usado.nro_factura}" if usado and usado.id != f.id else None),
             "libre": usado is None or usado.id == f.id,
             "propuesto": f.mov_propuesto_id == mv.id or f.mov_id == mv.id,
@@ -137,20 +138,30 @@ def confirmar(db: Session, f: m.Factura, mov_id: int, usuario: m.Usuario, nota: 
     db.flush()
 
 
-def excluir(db: Session, f: m.Factura, usuario: m.Usuario, nota: str) -> None:
+def excluir(db: Session, f: m.Factura, usuario: m.Usuario, nota: str, motivo: str = "OTRO", dias: int = 3) -> None:
+    """Saca la factura del cruce y abre su seguimiento: queda con motivo, plazo y bitácora hasta resolverse."""
+    from . import seguimiento
     if f.asiento_id:
         raise DecisionInvalida("La factura ya fue enviada a SAP")
     if len(nota.strip()) < 5:
-        raise DecisionInvalida("Escribe una justificación (mín. 5 caracteres)")
+        raise DecisionInvalida("Escribe una nota (mín. 5 caracteres)")
+    try:
+        seguimiento.abrir(db, f, usuario, motivo, nota, dias)
+    except seguimiento.SeguimientoInvalido as e:
+        raise DecisionInvalida(str(e)) from e
     f.estado, f.mov_id, f.mov_propuesto_id, f.origen = m.EXCLUIDO, None, None, "MANUAL"
     f.nota, f.decidido_por, f.decidido_en = nota.strip()[:300], usuario.id, dt.datetime.now()
     common.evento(db, usuario, "EXCLUIR", "factura", f.id, f.sede_id, nota=nota)
     db.flush()
 
 
-def reabrir(db: Session, f: m.Factura, usuario: m.Usuario) -> None:
+def reabrir(db: Session, f: m.Factura, usuario: m.Usuario, _desde_seguimiento: bool = False) -> None:
+    from . import seguimiento
     if f.asiento_id:
         raise DecisionInvalida("La factura ya fue enviada a SAP")
+    abierto = seguimiento.abierto_de(db, f.id)
+    if abierto and not _desde_seguimiento:
+        seguimiento.cerrar(db, abierto, usuario, "REABIERTA", "Se deshizo la decisión")
     if f.estado not in (m.MANUAL, m.EXCLUIDO, m.SEGURO, m.PROBABLE):
         return
     f.mov_id = f.mov_propuesto_id = None

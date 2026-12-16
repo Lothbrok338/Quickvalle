@@ -151,9 +151,8 @@ def test_atc_clasifica_por_siu_y_concilia_con_bnb(admin, db):
     admin.subir(datos.bnb([(D(2026, 12, 3, 8, 0, 0), 1284.4, "3P0001")]))   # neto exacto de las dos transacciones
     r = admin.post("/api/asientos", {"tipo": "ATC", "periodo": "2026-12"})
     assert r.status_code == 422 and "100% clasificadas" in r.json()["error"]
-    s2 = m.Sede(codigo="LPZ", nombre="La Paz", siu_nombre="LA PAZ", caja="SFC999",
-                config={"asig_atc": "UNI-LPZ", "glosa_caja": "x", "asig_caja": "x"})
-    db.add(s2)
+    s2 = db.scalar(select(m.Sede).where(m.Sede.codigo == "LPZ"))          # las 5 sedes ya vienen creadas
+    s2.caja, s2.config = "SFC999", {"asig_atc": "UNI-LPZ", "glosa_caja": "x", "asig_caja": "x"}
     db.commit()
     assert admin.post(f"/api/atc/{trx['222'].id}/sede", {"sede_id": s2.id}).status_code == 200
     r = admin.post("/api/asientos", {"tipo": "ATC", "periodo": "2026-12"})
@@ -169,9 +168,7 @@ def test_atc_clasifica_por_siu_y_concilia_con_bnb(admin, db):
 
 def test_permisos_por_sede_y_solo_lectura(admin, db):
     admin.subir(siu_basico())
-    s2 = m.Sede(codigo="LPZ", nombre="La Paz", siu_nombre="LA PAZ", caja="SFC999")
-    db.add(s2)
-    db.flush()
+    s2 = db.scalar(select(m.Sede).where(m.Sede.codigo == "LPZ"))
     db.add_all([m.Usuario(email="lpz@t.com", nombre="Contador LP", pass_hash=hash_password("clave-lpz-1234"), rol="CONTADOR", sede_id=s2.id),
                 m.Usuario(email="lec@t.com", nombre="Lector", pass_hash=hash_password("clave-lec-1234"), rol="LECTOR", sede_id=1)])
     db.commit()

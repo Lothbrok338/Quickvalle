@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Seguimiento{% endblock %}
+{% block h1 %}Seguimiento{% endblock %}
+{% block page %}
+<div class="page-head"><div><h2 style="font-size:20px">Facturas fuera del cruce</h2>
+  <p>Si no encuentras el ingreso, no se olvida: queda aquí con su plazo hasta que contactes al estudiante, anules la factura o aparezca el pago.</p></div><div class="grow"></div>
+  <div class="seg"><a class="{{ 'on' if ver=='abiertos' }}" href="/seguimiento">Abiertos <span class="badge {{ 'warn' if conteo.vencidos else ('' if ver=='abiertos' else 'soft') }}">{{ conteo.abiertos }}</span></a>
+    <a class="{{ 'on' if ver=='resueltos' }}" href="/seguimiento?ver=resueltos">Resueltos</a></div></div>
+
+{% if conteo.vencidos and ver=='abiertos' %}<div class="note bad" style="margin-bottom:14px">{{ icon('alert') }}<div><b>{{ conteo.vencidos }} con el plazo vencido.</b> Están primero en la lista.</div></div>{% endif %}
+
+{% if not filas %}
+<div class="card"><div class="empty"><b>{{ 'Nada en seguimiento 🎉' if ver=='abiertos' else 'Aún no hay seguimientos resueltos' }}</b>{% if ver=='abiertos' %}Cuando pases una factura a seguimiento desde «Revisar», aparecerá aquí con su plazo.{% endif %}</div></div>
+{% endif %}
+
+{% for s in filas %}{% set f = s.factura %}
+{% set dias = (s.vence - hoy).days if s.vence else 0 %}
+<div class="card seg-card" data-sid="{{ s.id }}" style="margin-bottom:12px">
+  <div class="seg-head">
+    <div style="min-width:0;flex:1">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>F-{{ f.nro_factura }}</b>
+        {% if hay_varias_sedes %}<span class="chip plain">{{ s.sede.codigo }}</span>{% endif %}
+        <span class="chip info plain">{{ motivos[s.motivo] }}</span>
+        {% if s.estado == 'ABIERTO' %}
+          {% if dias < 0 %}<span class="chip bad">Vencido hace {{ -dias }} día{{ 's' if dias != -1 }}</span>
+          {% elif dias == 0 %}<span class="chip warn">Vence hoy</span>{% else %}<span class="chip plain">Vence en {{ dias }} día{{ 's' if dias != 1 }} · {{ fecha(s.vence, False) }}</span>{% endif %}
+        {% else %}<span class="chip ok">{{ resoluciones.get(s.resolucion, s.resolucion) }}</span>{% endif %}</div>
+      <div style="margin-top:4px">{{ f.estudiante|title }} · <span class="muted">{{ fecha(f.fecha_hora) }}</span></div>
+    </div>
+    <div class="amt-big">Bs {{ bs(f.monto_cent) }}</div>
+  </div>
+  <div class="seg-body">
+    <ul class="bit">{% for b in (s.bitacora or [])[-3:] %}<li><span class="muted small">{{ b.ts[8:10] }}/{{ b.ts[5:7] }} {{ b.ts[11:16] }} · {{ b.usuario }}</span><br>{{ b.texto }}</li>{% endfor %}</ul>
+    {% if (s.bitacora or [])|length > 3 %}<details class="more"><summary>Ver toda la bitácora ({{ s.bitacora|length }})</summary><ul class="bit">{% for b in s.bitacora %}<li><span class="muted small">{{ b.ts[8:10] }}/{{ b.ts[5:7] }} {{ b.ts[11:16] }} · {{ b.usuario }}</span><br>{{ b.texto }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+  {% if s.estado == 'ABIERTO' and not solo_lectura %}
+  <div class="seg-act">
+    <button class="btn sm" data-abrir="nota">{{ icon('plus','sm') }}Agregar nota</button>
+    <button class="btn sm primary" data-abrir="resolver">{{ icon('check','sm') }}Resolver</button>
+    <div class="seg-form" data-form="nota" style="display:none"><input class="field" data-f="texto" placeholder="Ej.: llamé el 17/12, quedó en pagar el viernes" style="flex:1;min-width:220px">
+      <input class="field" data-f="vence" type="date" value="{{ s.vence }}" title="Nuevo plazo"><button class="btn sm primary" data-guardar="nota">Guardar nota</button></div>
+    <div class="seg-form" data-form="resolver" style="display:none">
+      <select class="field" data-f="resolucion"><option value="PAGO_ENCONTRADO">Apareció el pago (vuelve al cruce)</option><option value="COBRADO_OTRO_MEDIO">Cobrado por otro medio</option><option value="OTRO">Otro</option></select>
+      <input class="field" data-f="nota" placeholder="Cómo se resolvió (obligatorio)" style="flex:1;min-width:220px"><button class="btn sm primary" data-guardar="resolver">Resolver</button></div>
+    {% if s.motivo == 'ANULAR_FACTURA' %}<div class="muted small" style="flex-basis:100%">Anula la factura en el SIU y súbelo de nuevo: este seguimiento se cierra solo al verla anulada.</div>{% endif %}
+  </div>
+  {% elif s.estado == 'RESUELTO' %}<div class="seg-act muted small">Resuelto el {{ fecha(s.resuelto_en) }}{% if s.nota_resolucion %} · {{ s.nota_resolucion }}{% endif %}</div>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}<script>QV.initSeguimiento();</script>{% endblock %}

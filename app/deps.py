@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from . import models as m
 from .db import get_db
 from .security import csrf_token, usuario_actual
-from .services import common, panel
+from .services import common, panel, seguimiento
 
 
 def ambito(request: Request, u: m.Usuario, db: Session) -> tuple[list[int], m.Sede | None]:
@@ -43,7 +43,7 @@ def contexto(request: Request, db: Session, u: m.Usuario, nav: str, **extra: Any
         q = q.where(m.Factura.sede_id.in_(sede_ids))
     ctx = {"request": request, "u": u, "nav": nav, "sede_ids": sede_ids, "sede_sel": sede, "per": per,
            "periodos": periodos, "nombre_periodo": panel.nombre_periodo, "sedes": common.sedes_activas(db),
-           "badge_revisar": db.scalar(q) or 0, "csrf": csrf_token(request), "solo_lectura": u.rol == "LECTOR"}
+           "badge_revisar": db.scalar(q) or 0, "seg": seguimiento.conteos(db, sede_ids), "csrf": csrf_token(request), "solo_lectura": u.rol == "LECTOR"}
     ctx.update(extra)
     return ctx
 

@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 
 from .. import models as m
 from ..db import get_db
-from ..deps import contexto, escritor, factura_permitida
+from ..deps import ambito, contexto, escritor, factura_permitida
 from ..security import solo_admin, usuario_actual
-from ..services import asientos, atc, common, ingest, panel, reconcile
+from ..services import asientos, atc, common, ingest, panel, reconcile, seguimiento
 from ..ui import bs, templates
 
 router = APIRouter()
@@ -58,6 +58,11 @@ def panel_page(request: Request, db: Session = Depends(get_db), u: m.Usuario = D
         tareas.append(dict(tono="wait", icono="clock", titulo=f"{res['pendiente']} facturas esperan el extracto BCP",
                            detalle=(f"El BCP cargado llega hasta {hasta:%d/%m %H:%M}. Se concilian solas al cargar el siguiente."
                                     if hasta else "Aún no hay extracto BCP cargado"), url="/cargar"))
+    seg = ctx["seg"]
+    if seg["abiertos"]:
+        venc = f" · {seg['vencidos']} vencidos" if seg["vencidos"] else ""
+        tareas.append(dict(tono="bad" if seg["vencidos"] else "wait", icono="history", titulo=f"{seg['abiertos']} facturas en seguimiento{venc}",
+                           detalle="Contactar al estudiante, anular la factura o verificar otro banco", url="/seguimiento"))
     if res["listos"]:
         tareas.append(dict(tono="ok", icono="file", titulo=f"{res['listos']} facturas listas para SAP",
                            detalle=f"Bs {bs(res['listos_amt'])} · genera la copia de la plantilla",
@@ -109,20 +114,30 @@ async def api_cargar(request: Request, archivos: list[UploadFile] = File(...), d
             msg = f"Error inesperado al procesar el archivo: {type(e).__name__}"
             html = templates.get_template("_resultado.html").render(r={"nombre": nombre, "error": msg}, ok=False)
             resultados.append({"ok": False, "nombre": nombre, "html": html, "error": msg})
-    return {"ok": True, "resultados": resultados}
+    sede_ids, _ = ambito(request, u, db)
+    per = panel.periodos_disponibles(db, sede_ids)[0]
+    res = panel.resumen(db, sede_ids, per)
+    pendientes = res["revisar"] + res["sin_match"]
+    return {"ok": True, "resultados": resultados, "siguiente": {
+        "revisar": res["revisar"], "sin_match": res["sin_match"], "pendiente": res["pendiente"], "listos": res["listos"],
+        "url": "/revisar?tab=revisar" if res["revisar"] else ("/revisar?tab=sin_match" if res["sin_match"] else "/panel"),
+        "hay_que_revisar": pendientes > 0}}
 
 
 # --------------------------------------------------------------------------- revisar
 
-TABS = {"revisar": (m.REVISAR, "Por revisar"), "sin_match": (m.SIN_MATCH, "Sin match"),
-        "pendientes": (m.PENDIENTE_BANCO, "Esperando banco")}
+TABS = {"revisar": ((m.REVISAR,), "Por revisar"), "sin_match": ((m.SIN_MATCH,), "Sin match"),
+        "pendientes": ((m.PENDIENTE_BANCO,), "Esperando banco"),
+        "decididas": ((m.MANUAL, m.EXCLUIDO), "Decididas a mano")}
 
 
-def _cola(db: Session, sede_ids: list[int], per: str, estado: str) -> list[m.Factura]:
+def _cola(db: Session, sede_ids: list[int], per: str, estados: tuple[str, ...]) -> list[m.Factura]:
     ini, fin = common.rango_periodo(per)
-    q = select(m.Factura).where(m.Factura.estado == estado, m.Factura.fecha_hora >= ini, m.Factura.fecha_hora < fin)
+    q = select(m.Factura).where(m.Factura.estado.in_(estados), m.Factura.fecha_hora >= ini, m.Factura.fecha_hora < fin)
     if sede_ids:
         q = q.where(m.Factura.sede_id.in_(sede_ids))
+    if m.MANUAL in estados:     # lo último decidido primero: es lo que uno quiere corregir
+        return list(db.scalars(q.order_by(m.Factura.decidido_en.desc(), m.Factura.id.desc())))
     return list(db.scalars(q.order_by(m.Factura.fecha_hora, m.Factura.id)))
 
 
@@ -138,8 +153,13 @@ def _eje(f: m.Factura, cands: list[dict[str, Any]], rango: int = 150) -> dict[st
 
 def _detalle_ctx(db: Session, u: m.Usuario, f: m.Factura) -> dict[str, Any]:
     cands = reconcile.candidatos(db, f) if f.estado in (m.REVISAR, m.SIN_MATCH, m.MANUAL, m.SEGURO, m.PROBABLE, m.PENDIENTE_BANCO) else []
+    if f.estado == m.MANUAL:                     # al revisar lo ya decidido solo interesa el movimiento elegido
+        cands = [c for c in cands if c["propuesto"]]
     bcp_min, bcp_max = reconcile.cobertura_bcp(db)
+    decisor = db.get(m.Usuario, f.decidido_por) if f.decidido_por else None
+    seg = seguimiento.abierto_de(db, f.id) if f.estado == m.EXCLUIDO else None
     return {"f": f, "cands": cands, "eje": _eje(f, cands), "bcp_max": bcp_max, "u": u, "csrf": "",
+            "decisor": decisor, "seg": seg, "MOTIVOS": m.MOTIVOS_SEGUIMIENTO, "hoy": dt.date.today(),
             "puede": u.rol != "LECTOR" and f.asiento_id is None}
 
 
@@ -189,7 +209,8 @@ def api_confirmar(fid: int, datos: dict = Body(...), db: Session = Depends(get_d
 @router.post("/api/facturas/{fid}/excluir")
 def api_excluir(fid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
     f = factura_permitida(db, u, fid)
-    return _accion(db, lambda: reconcile.excluir(db, f, u, str(datos.get("nota", ""))))
+    return _accion(db, lambda: reconcile.excluir(db, f, u, str(datos.get("nota", "")),
+                                                 str(datos.get("motivo", "OTRO")), int(datos.get("dias", 3) or 0)))
 
 
 @router.post("/api/facturas/{fid}/reabrir")
@@ -202,7 +223,7 @@ def api_reabrir(fid: int, db: Session = Depends(get_db), u: m.Usuario = Depends(
 
 FILTROS = [("todas", "Todas", None), ("ok", "Conciliadas", m.LISTOS), ("revisar", "Por revisar", (m.REVISAR,)),
            ("sin_match", "Sin match", (m.SIN_MATCH,)), ("pendiente", "Esperando banco", (m.PENDIENTE_BANCO,)),
-           ("excluidas", "Excluidas", (m.EXCLUIDO,)), ("tarjetas", "Tarjeta", (m.NO_QR,))]
+           ("excluidas", "En seguimiento", (m.EXCLUIDO,)), ("tarjetas", "Tarjeta", (m.NO_QR,))]
 
 
 def _consulta(db: Session, sede_ids: list[int], per: str, f: str, q: str):
@@ -364,3 +385,70 @@ def asiento_descargar(aid: int, db: Session = Depends(get_db), u: m.Usuario = De
         raise HTTPException(404, "Archivo no encontrado")
     return Response(a.contenido, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{a.nombre}"'})
+
+
+# --------------------------------------------------------------------------- vista de una sede (solo lectura)
+
+@router.get("/vista/salir")
+def vista_salir(request: Request):
+    request.session.pop("vista_sede", None)
+    return Response(status_code=303, headers={"Location": "/admin/sedes"})
+
+
+@router.get("/vista/{sede_id}")
+def vista_entrar(sede_id: int, request: Request, db: Session = Depends(get_db), u: m.Usuario = Depends(solo_admin)):
+    s = db.get(m.Sede, sede_id)
+    if s is None:
+        raise HTTPException(404, "Sede no encontrada")
+    request.session["vista_sede"] = s.id
+    request.session.pop("sede", None)
+    common.evento(db, u, "VISTA_SEDE", "sede", s.id, s.id)
+    db.commit()
+    return Response(status_code=303, headers={"Location": "/panel"})
+
+
+# --------------------------------------------------------------------------- seguimiento
+
+def _seg_permitido(db: Session, u: m.Usuario, sid: int) -> m.Seguimiento:
+    s = db.get(m.Seguimiento, sid)
+    if s is None or (u.rol != "ADMIN" and s.sede_id != u.sede_id):
+        raise HTTPException(404, "Seguimiento no encontrado")
+    return s
+
+
+@router.get("/seguimiento", response_class=HTMLResponse)
+def seguimiento_page(request: Request, ver: str = "abiertos", db: Session = Depends(get_db), u: m.Usuario = Depends(usuario_actual)):
+    ctx = contexto(request, db, u, "seguimiento")
+    estado = "RESUELTO" if ver == "resueltos" else "ABIERTO"
+    filas = seguimiento.listar(db, ctx["sede_ids"], estado)
+    ctx.update(ver=ver, filas=filas, conteo=seguimiento.conteos(db, ctx["sede_ids"]), hoy=dt.date.today(),
+               motivos=m.MOTIVOS_SEGUIMIENTO, resoluciones=m.RESOLUCIONES_SEGUIMIENTO, hay_varias_sedes=len(ctx["sede_ids"]) != 1)
+    return templates.TemplateResponse(request, "seguimiento.html", ctx)
+
+
+def _seg_accion(db: Session, fn) -> JSONResponse:
+    try:
+        fn()
+        db.commit()
+        return JSONResponse({"ok": True})
+    except (seguimiento.SeguimientoInvalido, reconcile.DecisionInvalida) as e:
+        db.rollback()
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=422)
+
+
+@router.post("/api/seguimiento/{sid}/nota")
+def api_seg_nota(sid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
+    s = _seg_permitido(db, u, sid)
+    vence = None
+    if datos.get("vence"):
+        try:
+            vence = dt.date.fromisoformat(str(datos["vence"]))
+        except ValueError:
+            return JSONResponse({"ok": False, "error": "Fecha no válida"}, status_code=422)
+    return _seg_accion(db, lambda: seguimiento.anotar(db, s, u, str(datos.get("texto", "")), vence))
+
+
+@router.post("/api/seguimiento/{sid}/resolver")
+def api_seg_resolver(sid: int, datos: dict = Body(...), db: Session = Depends(get_db), u: m.Usuario = Depends(escritor)):
+    s = _seg_permitido(db, u, sid)
+    return _seg_accion(db, lambda: seguimiento.resolver(db, s, u, str(datos.get("resolucion", "")), str(datos.get("nota", ""))))

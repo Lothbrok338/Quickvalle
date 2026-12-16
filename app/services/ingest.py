@@ -13,7 +13,7 @@ from quickvalle_core import parsers as P
 from .. import models as m
 from ..config import settings
 from . import atc as atc_srv
-from . import common, reconcile
+from . import common, reconcile, seguimiento
 
 
 class CargaInvalida(ValueError):
@@ -105,7 +105,11 @@ def _siu(db: Session, usuario: m.Usuario, nombre: str, data: bytes) -> dict[str,
         f.mov_id = f.mov_propuesto_id = None
         f.estado = m.ANULADA if not valida else (m.PENDIENTE_BANCO if qr else m.NO_QR)
         f.dif_seg = f.dif_signed = f.confianza = None
-        alertas.append(f"F-{f.nro_factura} cambió en el SIU: se reinició su conciliación")
+        if f.estado == m.ANULADA:
+            seguimiento.cerrar_por_anulacion(db, f)
+            alertas.append(f"F-{f.nro_factura} quedó anulada en el SIU" + (" y se cerró su seguimiento" if f.nota else ""))
+        else:
+            alertas.append(f"F-{f.nro_factura} cambió en el SIU: se reinició su conciliación")
     db.flush()
     resumen_rec = reconcile.ejecutar(db, usuario)
     atc_srv.clasificar(db, usuario)
@@ -124,19 +128,23 @@ def _banco(db: Session, usuario: m.Usuario, nombre: str, data: bytes, tipo: str)
     if not filas:
         raise CargaInvalida("El extracto no trae movimientos")
     ini, fin = min(f.fecha_hora for f in filas), max(f.fecha_hora for f in filas)
-    existentes = set(db.scalars(select(m.Movimiento.huella).where(
-        m.Movimiento.banco == tipo, m.Movimiento.fecha_hora >= ini, m.Movimiento.fecha_hora <= fin)))
-    nuevos = 0
+    existentes = {mv.huella: mv for mv in db.scalars(select(m.Movimiento).where(
+        m.Movimiento.banco == tipo, m.Movimiento.fecha_hora >= ini, m.Movimiento.fecha_hora <= fin))}
+    nuevos = completados = 0
     for f in filas:
-        if f.huella in existentes:
+        previo = existentes.get(f.huella)
+        if previo is not None:
+            if not previo.extra and f.extra:          # movimiento cargado antes de guardar el detalle completo
+                previo.extra = f.extra
+                completados += 1
             continue
         db.add(m.Movimiento(banco=tipo, fecha_hora=f.fecha_hora, monto_cent=f.monto_cent, nro_oper=f.nro_oper,
                             glosa=f.glosa[:240], ciudad=f.ciudad[:40], codigo=f.codigo[:40], es_qr=f.es_qr,
-                            huella=f.huella))
+                            huella=f.huella, extra=f.extra or None))
         nuevos += 1
     db.flush()
     out = {"filas": len(filas), "nuevos": nuevos, "repetidos": len(filas) - nuevos, "desde": ini, "hasta": fin,
-           "banco": tipo}
+           "banco": tipo, "completados": completados}
     if tipo == P.BCP:
         out["qr_positivos"] = sum(1 for f in filas if f.es_qr and f.monto_cent > 0)
         out["conciliacion"] = reconcile.ejecutar(db, usuario)

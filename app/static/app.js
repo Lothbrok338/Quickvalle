@@ -52,6 +52,27 @@ const QV = (() => {
     drop.addEventListener('drop', e => subir([...e.dataTransfer.files]));
     input.addEventListener('change', () => { subir([...input.files]); input.value = ''; });
 
+    function exito(j, ok) {
+      const box = $('#exito'), s = j.siguiente, total = j.resultados.length;
+      if (!ok) { box.style.display = 'none'; return; }
+      const todo = ok === total;
+      const partes = [];
+      if (s.revisar) partes.push('<b>' + s.revisar + '</b> por revisar');
+      if (s.sin_match) partes.push('<b>' + s.sin_match + '</b> sin match');
+      if (s.pendiente) partes.push('<b>' + s.pendiente + '</b> esperando banco');
+      if (s.listos) partes.push('<b>' + s.listos + '</b> listas para SAP');
+      const hay = s.hay_que_revisar;
+      box.className = 'exito';
+      box.style.display = '';
+      box.innerHTML = '<div class="ico"><svg class="i lg" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>' +
+        '<div><b class="t">' + (todo ? 'Cargado correctamente' : ok + ' de ' + total + ' archivos cargados') + '</b>' +
+        '<span>' + (partes.length ? partes.join(' · ') : 'Todo conciliado') + '</span></div>' +
+        '<div class="go"><a class="btn primary" href="' + s.url + '">' + (hay ? 'Ir a revisar ahora' : 'Ir al panel') +
+        ' <svg class="i sm" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>' +
+        (hay ? '<a class="btn" href="/panel">Ver panel</a>' : '') + '</div>';
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
     async function subir(files) {
       if (!files.length) return;
       box.style.display = '';
@@ -70,6 +91,7 @@ const QV = (() => {
         j.resultados.slice().reverse().forEach(x => lista.insertAdjacentHTML('afterbegin', x.html));
         const ok = j.resultados.filter(x => x.ok).length;
         toast(ok + ' de ' + j.resultados.length + ' archivos procesados', ok === j.resultados.length ? 'ok' : 'bad');
+        exito(j, ok);
       } catch (err) {
         wait.remove();
         toast(err.message, 'bad');
@@ -129,6 +151,7 @@ const QV = (() => {
       $('#btn-confirmar')?.addEventListener('click', () => confirmar(fid));
       $('#btn-excluir-abrir')?.addEventListener('click', () => abrirExcluir());
       $('#btn-excluir')?.addEventListener('click', () => excluir(fid));
+      $('#btn-deshacer')?.addEventListener('click', () => resolver('/api/facturas/' + fid + '/reabrir', undefined, 'Decisión deshecha: vuelve al cruce'));
       $('#nota')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); excluir(fid); } });
     }
     function confirmar(fid) {
@@ -138,12 +161,13 @@ const QV = (() => {
     }
     function abrirExcluir() {
       const b = $('#excluir-box'); if (!b) return;
-      b.style.display = 'flex'; $('#nota').focus();
+      b.style.display = 'block'; $('#nota').focus();
     }
     function excluir(fid) {
       const nota = ($('#nota')?.value || '').trim();
-      if (nota.length < 5) return toast('Escribe una justificación (mín. 5 caracteres)', 'bad');
-      resolver('/api/facturas/' + fid + '/excluir', { nota }, 'Excluida del cruce');
+      if (nota.length < 5) return toast('Escribe una nota (mín. 5 caracteres)', 'bad');
+      resolver('/api/facturas/' + fid + '/excluir', { nota, motivo: $('#seg-motivo')?.value || 'OTRO', dias: +($('#seg-dias')?.value || 3) },
+        'Pasada a seguimiento');
     }
 
     document.addEventListener('keydown', e => {
@@ -183,6 +207,35 @@ const QV = (() => {
     }));
   }
 
+  function initDeshacer() {
+    $$('.deshacer').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('¿Deshacer esta decisión? La factura vuelve al cruce y el sistema la evalúa de nuevo.')) return;
+      b.disabled = true;
+      try { await api('/api/facturas/' + b.dataset.fid + '/reabrir'); toast('Decisión deshecha', 'ok'); setTimeout(() => location.reload(), 600); }
+      catch (e) { toast(e.message, 'bad'); b.disabled = false; }
+    }));
+  }
+
+  function initSeguimiento() {
+    $$('.seg-card').forEach(card => {
+      const sid = card.dataset.sid;
+      $$('[data-abrir]', card).forEach(b => b.addEventListener('click', () => {
+        const f = $('[data-form="' + b.dataset.abrir + '"]', card);
+        f.style.display = f.style.display === 'none' ? 'flex' : 'none';
+        f.querySelector('input,select')?.focus();
+      }));
+      $$('[data-guardar]', card).forEach(b => b.addEventListener('click', async () => {
+        const f = $('[data-form="' + b.dataset.guardar + '"]', card);
+        const v = k => f.querySelector('[data-f="' + k + '"]')?.value || '';
+        try {
+          if (b.dataset.guardar === 'nota') await api('/api/seguimiento/' + sid + '/nota', { texto: v('texto'), vence: v('vence') });
+          else await api('/api/seguimiento/' + sid + '/resolver', { resolucion: v('resolucion'), nota: v('nota') });
+          toast('Guardado', 'ok'); setTimeout(() => location.reload(), 500);
+        } catch (e) { toast(e.message, 'bad'); }
+      }));
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', shell);
-  return { toast, api, initUpload, initRevisar, initTarjetas, initAsientos };
+  return { toast, api, initUpload, initRevisar, initTarjetas, initAsientos, initDeshacer, initSeguimiento };
 })();
